@@ -22,6 +22,18 @@ Changes show up in the app within ~5 seconds.
 Staff tab → unlock → Store controls → **Add photo** next to each item (works with a phone camera).
 Photos are cropped to 4:3 and compressed on the device before upload. You can also **Paste link** to an https image.
 
+## Deals
+Staff tab → Deals → **+ New deal**. Types: $ off, % off, free item (when it's in the order), bonus points (members).
+Choose who gets it (everyone / members / members who haven't ordered in 3+ weeks), optional days and dates.
+Deals show on the menu and apply automatically at checkout: the single best discount plus the best points bonus.
+
+## Text-message marketing
+- Customers opt in with an **unticked** box when joining Rewards (or later on the Rewards page). The exact wording they
+  agreed to and the time are saved with each opt-in.
+- Staff tab → **Download opted-in list (CSV)**, then upload it to a texting service (SimpleTexting, Textedly, Twilio…).
+- Only text people on that list, keep to the frequency in the wording (up to 4/month), and honor STOP replies
+  (texting services do this automatically). The wording lives in `texas_bites.settings.sms_consent_text`.
+
 ## Hosting
 `index.html` is a static file: host it on Netlify, Vercel, Cloudflare Pages or GitHub Pages (drag-and-drop works on Netlify).
 
