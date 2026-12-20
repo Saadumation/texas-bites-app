@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#b3261e">
+<title>Texas Bites – Order & Rewards</title>
+<style>
+  :root{
+    --red:#b3261e; --red-dk:#8c1d17; --cream:#fbf6ee; --ink:#1f1a17; --muted:#6f655d;
+    --line:#e8dfd3; --card:#fff; --gold:#d99a1e; --green:#2e7d32;
+    --radius:14px; --shadow:0 2px 10px rgba(40,20,10,.08);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--cream);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  button{font:inherit;cursor:pointer}
+  input,select,textarea{font:inherit}
+  .wrap{max-width:960px;margin:0 auto;padding:0 16px}
+
+  /* Header */
+  header{background:var(--red);color:#fff;position:sticky;top:0;z-index:20;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+  .hbar{display:flex;align-items:center;gap:12px;height:60px}
+  .brand{font-weight:900;font-size:1.35rem;letter-spacing:.5px;display:flex;align-items:center;gap:8px}
+  .brand .star{color:var(--gold);font-size:1.5rem}
+  .spacer{flex:1}
+  .pts-pill{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:999px;padding:6px 12px;font-weight:700;font-size:.9rem}
+  .cart-btn{background:#fff;color:var(--red);border:0;border-radius:999px;padding:8px 14px;font-weight:800;display:flex;gap:6px;align-items:center}
+  .cart-btn .count{background:var(--red);color:#fff;border-radius:999px;min-width:22px;height:22px;display:inline-grid;place-items:center;font-size:.8rem;padding:0 6px}
+  nav.tabs{display:flex;gap:4px;overflow-x:auto}
+  nav.tabs button{background:none;border:0;color:#ffd9d6;padding:10px 14px;font-weight:700;border-bottom:3px solid transparent;white-space:nowrap}
+  nav.tabs button.active{color:#fff;border-bottom-color:var(--gold)}
+
+  main.wrap{padding-top:20px;padding-bottom:120px}
+  h2{margin:8px 0 12px;font-size:1.4rem}
+  h3{margin:0 0 4px}
+  .muted{color:var(--muted)}
+  .small{font-size:.85rem}
+
+  /* Hero */
+  .hero{background:linear-gradient(135deg,#2a1a12,#5a2a1a);color:#fff;border-radius:var(--radius);padding:22px;margin-bottom:20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  .hero h1{margin:0 0 4px;font-size:1.6rem}
+  .hero .deal{background:var(--gold);color:#2a1a12;font-weight:900;border-radius:10px;padding:10px 14px}
+
+  /* Category chips */
+  .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-weight:600;white-space:nowrap}
+  .chip.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+  /* Menu grid */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+  .item{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column}
+  .item .art{height:110px;display:grid;place-items:center;font-size:3.4rem;background:#f4e7d6}
+  .item .body{padding:14px;display:flex;flex-direction:column;gap:6px;flex:1}
+  .item .row{display:flex;align-items:center;justify-content:space-between;margin-top:auto}
+  .price{font-weight:800}
+  .tag{display:inline-block;background:#fdeaea;color:var(--red);font-size:.75rem;font-weight:800;border-radius:6px;padding:2px 7px}
+  .tag.gold{background:#fff3d9;color:#8a5b00}
+  .btn{background:var(--red);color:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:700}
+  .btn:hover{background:var(--red-dk)}
+  .btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .btn.ghost:hover{background:#f6f0e8}
+  .btn.block{width:100%;padding:13px;font-size:1.05rem}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+
+  /* Drawer & modal */
+  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40;display:none}
+  .scrim.show{display:block}
+  .drawer{position:fixed;top:0;right:0;height:100%;width:min(420px,100%);background:var(--cream);z-index:50;transform:translateX(100%);transition:transform .25s;display:flex;flex-direction:column}
+  .drawer.show{transform:none}
+  .drawer header{position:static;display:flex;align-items:center;padding:0 16px;height:60px}
+  .drawer .content{flex:1;overflow:auto;padding:16px}
+  .drawer .foot{padding:16px;border-top:1px solid var(--line);background:#fff}
+  .x{background:none;border:0;color:inherit;font-size:1.6rem;line-height:1}
+  .modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) scale(.96);opacity:0;pointer-events:none;background:#fff;border-radius:18px;z-index:60;width:min(440px,calc(100% - 24px));max-height:90vh;overflow:auto;transition:.18s}
+  .modal.show{opacity:1;pointer-events:auto;transform:translate(-50%,-50%)}
+  .modal .mhead{padding:18px 18px 0;display:flex;justify-content:space-between;align-items:start}
+  .modal .mbody{padding:12px 18px 18px;display:flex;flex-direction:column;gap:12px}
+
+  .line{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .line .info{flex:1}
+  .qty{display:flex;align-items:center;gap:8px}
+  .qty button{width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:#fff;font-weight:800}
+  .totals div{display:flex;justify-content:space-between;padding:3px 0}
+  .totals .grand{font-weight:900;font-size:1.15rem;border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
+
+  label{font-weight:700;font-size:.9rem;display:block;margin-bottom:4px}
+  .field input,.field select,.field textarea{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:#fff}
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .opt{border:2px solid var(--line);border-radius:10px;padding:10px;text-align:center;background:#fff;font-weight:600}
+  .opt.sel{border-color:var(--red);background:#fdf1f0}
+
+  /* Rewards */
+  .card{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);padding:18px;margin-bottom:16px}
+  .loyal{background:linear-gradient(135deg,var(--red),#6e1410);color:#fff}
+  .loyal .big{font-size:2.6rem;font-weight:900;line-height:1}
+  .bar{height:12px;background:rgba(255,255,255,.25);border-radius:999px;overflow:hidden;margin:12px 0 6px}
+  .bar > i{display:block;height:100%;background:var(--gold);border-radius:999px;transition:width .4s}
+  .tier{display:inline-block;background:rgba(255,255,255,.18);border-radius:999px;padding:3px 10px;font-weight:800;font-size:.8rem}
+  .rewards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+  .reward{border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;background:#fff}
+  .reward .ico{font-size:2rem}
+  .hist div{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed var(--line);font-size:.92rem}
+
+  /* Orders / kitchen */
+  .order{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;margin-bottom:12px}
+  .order .top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+  .status{font-weight:800;font-size:.8rem;border-radius:999px;padding:4px 10px;text-transform:uppercase;letter-spacing:.4px}
+  .s-received{background:#e3edff;color:#1d4ed8}
+  .s-preparing{background:#fff3d9;color:#8a5b00}
+  .s-ready{background:#e2f5e4;color:var(--green)}
+  .s-completed{background:#eee;color:#555}
+  .s-cancelled{background:#fdeaea;color:var(--red)}
+  .steps{display:flex;gap:6px;margin:12px 0 4px}
+  .steps span{flex:1;height:6px;border-radius:999px;background:var(--line)}
+  .steps span.on{background:var(--green)}
+  .kgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+  .kcols{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+  .stat{background:#fff;border-radius:12px;padding:14px;box-shadow:var(--shadow)}
+  .stat b{display:block;font-size:1.5rem}
+
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;z-index:80;transition:.25s;font-weight:600;max-width:90%}
+  .toast.show{transform:translateX(-50%)}
+  .empty{text-align:center;padding:40px 16px;color:var(--muted)}
+  .empty .e{font-size:3rem}
+  .hidden{display:none!important}
+  .item.out{opacity:.55}
+  .item.out .art{filter:grayscale(1)}
+  .modlist{display:flex;flex-direction:column;gap:6px}
+  .mod{display:flex;align-items:center;gap:10px;border:2px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;text-align:left;width:100%}
+  .mod.sel{border-color:var(--red);background:#fdf1f0}
+  .mod .box{width:20px;height:20px;border-radius:5px;border:2px solid var(--line);display:grid;place-items:center;font-size:.8rem;color:#fff;flex:none}
+  .mod.sel .box{background:var(--red);border-color:var(--red)}
+  .mod .mp{margin-left:auto;font-weight:700;color:var(--muted)}
+  .mod.meal{border-style:dashed;border-color:var(--gold);background:#fffaf0}
+  .mod.meal.sel{border-style:solid;background:#fff3d9}
+  .upsell{display:flex;gap:10px;overflow-x:auto;padding:4px 0 8px}
+  .up{flex:none;width:140px;background:#fff;border-radius:12px;box-shadow:var(--shadow);padding:10px;text-align:center;display:flex;flex-direction:column;gap:4px}
+  .up .e{font-size:1.8rem}
+  .again{background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 16px;margin-bottom:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-left:5px solid var(--gold)}
+  .banner{background:#fdeaea;color:var(--red);border-radius:12px;padding:12px 14px;font-weight:700;margin-bottom:14px}
+  .switch{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+  .tgl{width:46px;height:26px;border-radius:999px;border:0;background:#ccc;position:relative;flex:none}
+  .tgl::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s}
+  .tgl.on{background:var(--green)}
+  .tgl.on::after{left:23px}
+  .tgl.off-red.on{background:var(--red)}
+  .mobile-cart{position:fixed;left:16px;right:16px;bottom:16px;z-index:30;display:none}
+  @media (max-width:640px){
+    .mobile-cart.has{display:block}
+    .hbar .cart-btn{display:none}
+    .hero h1{font-size:1.3rem}
+  }
+  .art.has-photo{padding:0;height:170px;background:#eee}
+  .art.has-photo img{width:100%;height:100%;object-fit:cover;display:block}
+  .mphoto img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;border-radius:18px 18px 0 0}
+  .thumb{width:46px;height:46px;border-radius:10px;object-fit:cover;flex:none}
+  .thumb.ph{display:grid;place-items:center;background:#f4e7d6;font-size:1.4rem}
+  .upimg{width:100%;height:70px;object-fit:cover;border-radius:8px}
+  .rimg{width:100%;height:110px;object-fit:cover;border-radius:10px}
+  .order.late{box-shadow:0 0 0 2px var(--red),var(--shadow)}
+  .switch a{color:var(--red);font-weight:600}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="hbar">
+      <div class="brand"><span class="star">★</span>TEXAS BITES</div>
+      <div class="spacer"></div>
+      <button class="pts-pill" id="ptsPill" onclick="go('rewards')">★ 0 pts</button>
+      <button class="cart-btn" onclick="openCart()">🛒 Cart <span class="count" id="cartCount">0</span></button>
+    </div>
+    <nav class="tabs">
+      <button data-tab="menu" class="active" onclick="go('menu')">Menu</button>
+      <button data-tab="rewards" onclick="go('rewards')">Rewards</button>
+      <button data-tab="orders" onclick="go('orders')">My Orders</button>
+      <button data-tab="kitchen" onclick="go('kitchen')">Staff</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- MENU -->
+  <section id="view-menu">
+    <div class="hero">
+      <div style="flex:1;min-width:220px">
+        <h1>Smash burgers, dogs & chicken bites</h1>
+        <div style="opacity:.85">Order ahead for pickup. Earn 10 points for every $1.</div>
+      </div>
+      <div class="deal">🔥 Smash Burger Combo<br><span class="small">Buy 1, get 1 free</span></div>
+    </div>
+    <div id="pausedBanner"></div>
+    <div id="orderAgain"></div>
+    <div class="chips" id="chips"></div>
+    <div id="menuList"></div>
+  </section>
+
+  <!-- REWARDS -->
+  <section id="view-rewards" class="hidden"></section>
+
+  <!-- ORDERS -->
+  <section id="view-orders" class="hidden"></section>
+
+  <!-- KITCHEN -->
+  <section id="view-kitchen" class="hidden"></section>
+</main>
+
+<div class="mobile-cart" id="mobileCart"><button class="btn block" onclick="openCart()" id="mobileCartBtn">View cart</button></div>
+
+<div class="scrim" id="scrim" onclick="closeAll()"></div>
+
+<!-- Cart drawer -->
+<aside class="drawer" id="cartDrawer">
+  <header><b style="font-size:1.15rem">Your order</b><div class="spacer"></div><button class="x" onclick="closeAll()">×</button></header>
+  <div class="content" id="cartContent"></div>
+  <div class="foot" id="cartFoot"></div>
+</aside>
+
+<!-- Item modal -->
+<div class="modal" id="itemModal"></div>
+<!-- Checkout / Sign-in modal -->
+<div class="modal" id="formModal"></div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   CONFIG – Supabase project (publishable key is safe in the browser;
+   all data access goes through validated tb_* database functions)
+   ============================================================ */
+const SUPABASE_URL = "https://euqrlzqexscwoeaxlill.supabase.co";
+const SUPABASE_KEY = "sb_publishable_zJRmH5DEysURjhlbCawCQA_YxEyw5P2";
+
+/* ============================================================
+   API
+   ============================================================ */
+async function api(fn, args = {}){
+  const headers = {"Content-Type":"application/json", apikey:SUPABASE_KEY};
+  if(SUPABASE_KEY.split(".").length === 3) headers.Authorization = "Bearer " + SUPABASE_KEY;   // legacy anon JWT
+  let res;
+  try{ res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {method:"POST", headers, body:JSON.stringify(args)}); }
+  catch{ throw new Error("Can't reach the server – check your connection"); }
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if(!res.ok){
+    const e = new Error(data?.hint || data?.message || "Something went wrong");
+    e.code = data?.message; throw e;
+  }
+  return data;
+}
+
+/* ============================================================
+   LOCAL STATE (device only: cart, session tokens, caches)
+   ============================================================ */
+const store = {
+  get(k,d){ try{ return JSON.parse(localStorage.getItem("tb_"+k)) ?? d }catch{ return d } },
+  set(k,v){ try{ localStorage.setItem("tb_"+k, JSON.stringify(v)) }catch{} },
+  del(k){ localStorage.removeItem("tb_"+k) }
+};
+let MENU=[], MODS={}, FLAVORS=[], REWARDS=[], TIERS=[], SETTINGS={paused:false,tax:0.0825,ppd:10,bonus:100};
+let cart     = store.get("cart2", []);
+let token    = store.get("token", null);       // rewards session
+let tracks   = store.get("tracks", []);        // guest order tracking tokens
+let staffTok = store.get("staff", null);
+let photos   = store.get("photos", {});        // id -> {ver, src}
+let profile  = null;
+let myOrders = [];
+let dash     = null;
+let lastVersion = null, lastOrderId = null;
+let catFilter = "All";
+
+const money = n => "$" + Number(n).toFixed(2);
+const byId  = id => MENU.find(m => m.id === id);
+const esc   = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const normPhone = p => String(p).replace(/\D/g,"").slice(-10);
+const fmtPhone  = p => p && p.length===10 ? `(${p.slice(0,3)}) ${p.slice(3,6)}-${p.slice(6)}` : (p||"");
+const saveCart  = () => store.set("cart2", cart);
+const isOut     = id => !byId(id) || byId(id).soldOut;
+const modsFor   = m => (m && MODS[m.mods]) || [];
+const pickable  = m => modsFor(m).filter(o => !(o.meal && isOut("fries")));
+const modObjs   = l => modsFor(byId(l.id)).filter(o => (l.mods||[]).includes(o.id));
+const lineOut   = l => isOut(l.id) || (l.mods?.includes("meal") && isOut("fries"));
+const unitPrice = (id, mods, reward) => { const m = byId(id); if(!m) return 0;
+  return (reward ? 0 : Number(m.price)) + modsFor(m).filter(o=>(mods||[]).includes(o.id)).reduce((s,o)=>s+Number(o.price),0); };
+const lineDesc  = l => [...(l.flavors||[]), ...(l.modNames || modObjs(l).map(x=>x.name))].join(" · ");
+const tierFor   = p => { let t = TIERS[0] || {name:"Bronze",min:0,mult:1}; for(const x of TIERS) if((p?.lifetime||0) >= x.min) t = x; return t; };
+const nextTier  = p => TIERS.find(t => t.min > (p?.lifetime||0));
+const photoOf   = m => m && m.photoVer && photos[m.id]?.ver === m.photoVer ? photos[m.id].src : null;
+const artHTML   = (m, cls="art") => photoOf(m)
+  ? `<div class="${cls} has-photo"><img src="${esc(photoOf(m))}" alt="${esc(m.name)}" loading="lazy"></div>`
+  : `<div class="${cls}">${m.emoji}</div>`;
+
+/* ============================================================
+   NAV / UI helpers
+   ============================================================ */
+const VIEWS = {menu:()=>renderMenu(), rewards:()=>renderRewards(), orders:()=>renderOrders(), kitchen:()=>renderKitchen()};
+const activeTab = () => document.querySelector("nav.tabs button.active")?.dataset.tab || "menu";
+function go(tab){
+  document.querySelectorAll("nav.tabs button").forEach(b=>b.classList.toggle("active", b.dataset.tab===tab));
+  Object.keys(VIEWS).forEach(v=>document.getElementById("view-"+v).classList.toggle("hidden", v!==tab));
+  VIEWS[tab]();
+  if(tab==="orders") loadMyOrders().then(()=>activeTab()==="orders" && renderOrders());
+  if(tab==="rewards") loadProfile().then(()=>activeTab()==="rewards" && renderRewards());
+  if(tab==="kitchen" && staffTok) loadDash().then(()=>activeTab()==="kitchen" && renderKitchen());
+  window.scrollTo({top:0});
+}
+function toast(msg){ const t=document.getElementById("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2800); }
+function closeAll(){ ["scrim","cartDrawer","itemModal","formModal"].forEach(id=>document.getElementById(id).classList.remove("show")); }
+function showModal(id){ document.getElementById("scrim").classList.add("show"); document.getElementById(id).classList.add("show"); }
+async function busy(btn, fn){
+  const label = btn?.innerHTML; if(btn){ btn.disabled = true; btn.innerHTML = "Please wait…"; }
+  try{ return await fn(); } catch(e){ toast(e.message); } finally{ if(btn && btn.isConnected){ btn.disabled = false; btn.innerHTML = label; } }
+}
+
+/* ============================================================
+   LOADING DATA
+   ============================================================ */
+function applyMenu(d){
+  MENU = d.items || []; MODS = d.mods || {}; FLAVORS = d.flavors || []; REWARDS = d.rewards || [];
+  TIERS = (d.tiers || []).map(t=>({...t, min:Number(t.min), mult:Number(t.mult)}));
+  SETTINGS = {paused:d.settings.paused, tax:Number(d.settings.tax), ppd:d.settings.ppd, bonus:d.settings.bonus};
+}
+async function loadMenu(){
+  const d = await api("tb_menu");
+  applyMenu(d); store.set("menu", d);
+  // drop cart lines for items that no longer exist; refresh prices
+  cart = cart.filter(l => byId(l.id)); saveCart();
+  loadPhotos();
+}
+async function loadPhotos(){
+  const need = MENU.filter(m => m.photoVer && photos[m.id]?.ver !== m.photoVer).map(m=>m.id);
+  MENU.filter(m => !m.photoVer).forEach(m => delete photos[m.id]);
+  if(need.length){
+    try{ Object.assign(photos, await api("tb_photos", {p_ids:need})); }catch{}
+  }
+  store.set("photos", photos);
+  if(need.length) refreshVisible();
+}
+async function loadProfile(){
+  if(!token){ profile = null; return; }
+  try{ profile = await api("tb_me", {p_token:token}); if(!profile){ token=null; store.del("token"); } }catch{}
+  updateBadges();
+}
+async function loadMyOrders(){
+  if(!token && !tracks.length){ myOrders = []; return; }
+  try{ myOrders = await api("tb_my_orders", {p_token:token, p_tracks:tracks}); }catch{}
+}
+async function loadDash(){
+  if(!staffTok) return;
+  try{
+    dash = await api("tb_staff_dashboard", {p_token:staffTok});
+    if(lastOrderId !== null && dash.lastOrderId > lastOrderId){ chime(); toast(`🔔 New order #${dash.open[dash.open.length-1]?.num ?? ""}`); }
+    lastOrderId = dash.lastOrderId ?? 0;
+  }catch(e){ if(e.code==="STAFF_AUTH"){ staffTok=null; store.del("staff"); dash=null; } }
+}
+function refreshVisible(){ updateBadges(); if(document.activeElement?.tagName!=="INPUT" && document.activeElement?.tagName!=="TEXTAREA") VIEWS[activeTab()](); if(document.getElementById("cartDrawer").classList.contains("show")) renderCart(); }
+
+/* Poll a cheap version fingerprint; refetch only what changed */
+async function poll(){
+  try{
+    const v = await api("tb_version");
+    if(v !== lastVersion){
+      const first = lastVersion === null; lastVersion = v;
+      if(!first) await loadMenu();
+      const tab = activeTab();
+      if(tab==="orders" || myOrders.length || !first) await loadMyOrders();
+      if(token) await loadProfile();
+      if(staffTok) await loadDash();
+      refreshVisible();
+    }
+  }catch{}
+}
+
+/* ============================================================
+   MENU
+   ============================================================ */
+function renderMenu(){
+  const list = document.getElementById("menuList");
+  if(!MENU.length){ list.innerHTML = `<div class="empty"><div class="e">⏳</div><p>Loading menu…</p></div>`; return; }
+  document.getElementById("pausedBanner").innerHTML = SETTINGS.paused ? `<div class="banner">⏸ Online ordering is paused right now — the kitchen is catching up. Please check back in a few minutes.</div>` : "";
+  renderOrderAgain();
+  const cats = [...new Set(MENU.map(m=>m.cat))];
+  if(catFilter!=="All" && !cats.includes(catFilter)) catFilter = "All";
+  document.getElementById("chips").innerHTML = ["All",...cats].map(c =>
+    `<button class="chip ${c===catFilter?"active":""}" onclick="catFilter='${c}';renderMenu()">${c}</button>`).join("");
+  list.innerHTML = (catFilter==="All" ? cats : [catFilter]).map(cat => `
+    <h2>${cat}</h2>
+    <div class="grid">${MENU.filter(m=>m.cat===cat).map(m=>`
+      <div class="item ${m.soldOut?"out":""}">
+        ${artHTML(m)}
+        <div class="body">
+          <h3>${esc(m.name)} ${m.tag?`<span class="tag">${esc(m.tag)}</span>`:""} ${m.popular?`<span class="tag gold">Popular</span>`:""}</h3>
+          <div class="muted small">${esc(m.desc)}</div>
+          <div class="small" style="color:var(--gold);font-weight:700">★ Earn ${Math.round(m.price*SETTINGS.ppd)} pts</div>
+          <div class="row"><span class="price">${money(m.price)}</span>
+            ${m.soldOut ? `<span class="tag">Sold out</span>` : `<button class="btn" onclick="openItem('${m.id}')">Add</button>`}</div>
+        </div>
+      </div>`).join("")}
+    </div>`).join("");
+}
+function renderOrderAgain(){
+  const el = document.getElementById("orderAgain");
+  const last = myOrders.find(o => o.status!=="cancelled");
+  const lines = (last?.lines || []).filter(l=>!l.reward && byId(l.id));
+  if(!lines.length){ el.innerHTML = ""; return; }
+  const total = lines.reduce((s,l)=>s+unitPrice(l.id,l.mods)*l.qty,0);
+  el.innerHTML = `<div class="again">
+    <div style="font-size:2rem">${byId(lines[0].id).emoji}</div>
+    <div style="flex:1;min-width:180px"><b>Order again?</b>
+      <div class="small muted">${lines.map(l=>`${l.qty}× ${esc(l.name)}`).join(", ")} · ${money(total)}</div></div>
+    <button class="btn" onclick="reorder(${last.id})">Add to cart</button></div>`;
+}
+
+let draft = null;
+function openItem(id, rewardId){
+  const m = byId(id);
+  if(isOut(id)){ toast(m.name+" is sold out"); return; }
+  draft = {id, qty:1, flavors:FLAVORS.slice(0, m.flavor), mods:[], notes:"", rewardId:rewardId||null};
+  renderItemModal(); showModal("itemModal");
+}
+function renderItemModal(){
+  const m = byId(draft.id), r = draft.rewardId && REWARDS.find(x=>x.id===draft.rewardId);
+  document.getElementById("itemModal").innerHTML = `
+    ${photoOf(m) ? `<div class="mphoto"><img src="${esc(photoOf(m))}" alt=""></div>` : ""}
+    <div class="mhead"><div>${photoOf(m)?"":`<div style="font-size:2.6rem">${m.emoji}</div>`}<h3 style="font-size:1.3rem">${esc(m.name)} ${r?`<span class="tag gold">REWARD</span>`:""}</h3>
+      <div class="muted small">${esc(m.desc)}</div></div><button class="x" onclick="closeAll()">×</button></div>
+    <div class="mbody">
+      ${m.flavor ? `<div><label>Choose ${m.flavor>1?m.flavor+" flavors":"a flavor"}</label>
+        <div class="opts">${FLAVORS.map(f=>`<button class="opt ${draft.flavors.includes(f)?"sel":""}" onclick="pickFlavor('${f}')">${f}</button>`).join("")}</div></div>`:""}
+      ${pickable(m).filter(o=>!(r && o.meal)).length ? `<div><label>Customize</label><div class="modlist">${pickable(m).filter(o=>!(r && o.meal)).map(o=>`
+        <button class="mod ${o.meal?"meal":""} ${draft.mods.includes(o.id)?"sel":""}" onclick="toggleMod('${o.id}')">
+          <span class="box">${draft.mods.includes(o.id)?"✓":""}</span><span>${o.meal?"⭐ ":""}${esc(o.name)}</span>
+          <span class="mp">${Number(o.price)?"+"+money(o.price):"Free"}</span></button>`).join("")}</div></div>` : ""}
+      <div class="field"><label>Special instructions</label>
+        <textarea rows="2" maxlength="140" placeholder="No onions, extra sauce…" oninput="draft.notes=this.value">${esc(draft.notes)}</textarea></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        ${r ? `<span class="small muted">${r.cost} points</span>` :
+        `<div class="qty"><button onclick="draft.qty=Math.max(1,draft.qty-1);renderItemModal()">−</button><b>${draft.qty}</b><button onclick="draft.qty++;renderItemModal()">+</button></div>`}
+        <button class="btn" onclick="addDraft()">Add to order · ${money(unitPrice(m.id,draft.mods,!!r)*draft.qty)}</button>
+      </div>
+    </div>`;
+}
+function toggleMod(id){ draft.mods = draft.mods.includes(id) ? draft.mods.filter(x=>x!==id) : [...draft.mods, id]; renderItemModal(); }
+function pickFlavor(f){
+  const m = byId(draft.id);
+  if(draft.flavors.includes(f)) draft.flavors = draft.flavors.filter(x=>x!==f);
+  else { draft.flavors.push(f); if(draft.flavors.length > m.flavor) draft.flavors.shift(); }
+  renderItemModal();
+}
+function addDraft(){
+  const m = byId(draft.id);
+  if(m.flavor && draft.flavors.length !== m.flavor){ toast(`Pick ${m.flavor} flavor${m.flavor>1?"s":""}`); return; }
+  if(draft.rewardId){
+    const r = REWARDS.find(x=>x.id===draft.rewardId);
+    cart.push({key:"reward|"+r.id+"|"+Date.now(), id:m.id, qty:1, flavors:[...draft.flavors], mods:[...draft.mods].sort(), notes:draft.notes.trim(), rewardId:r.id, cost:r.cost});
+    saveCart(); updateBadges(); closeAll(); toast(`${r.name} added to your cart`); return;
+  }
+  addLine(draft.id, draft.qty, draft.flavors, [...draft.mods].sort(), draft.notes.trim());
+  closeAll(); toast(`Added ${m.name}`);
+}
+function addLine(id, qty, flavors, mods, notes){
+  const key = id + "|" + flavors.join(",") + "|" + mods.join(",") + "|" + notes;
+  const existing = cart.find(l => l.key===key && !l.rewardId);
+  if(existing) existing.qty += qty;
+  else cart.push({key, id, qty, flavors:[...flavors], mods:[...mods], notes});
+  saveCart(); updateBadges();
+}
+function quickAdd(id){
+  const m = byId(id);
+  if(m.flavor){ closeAll(); openItem(id); return; }
+  addLine(id, 1, [], [], ""); renderCart(); toast(`Added ${m.name}`);
+}
+function upgradeToMeal(i){
+  const l = cart[i]; cart.splice(i,1);
+  addLine(l.id, l.qty, l.flavors, [...(l.mods||[]), "meal"].sort(), l.notes);
+  renderCart(); toast("Upgraded to a meal 🍟🥤");
+}
+function suggestions(){
+  const ids = cart.filter(l=>!l.rewardId).map(l=>l.id);
+  const hasSide  = cart.some(l => l.mods?.includes("meal") || ["fries","smash-combo","bites-combo","family"].includes(l.id));
+  const hasDrink = cart.some(l => l.mods?.includes("meal") || byId(l.id)?.cat==="Drinks" || l.id==="family");
+  const out = [];
+  if(!hasSide)  out.push({id:"fries", why:"Add fries"});
+  if(!hasDrink) out.push({id:"soda", why:"Add a drink"}, {id:"lemonade", why:"Add a drink"});
+  if(!ids.some(id=>byId(id)?.cat==="Chicken Bites")) out.push({id:"bites", why:"Try our bites"});
+  if(!ids.some(id=>byId(id)?.cat==="Burgers")) out.push({id:"smash", why:"Fan favorite"});
+  return out.filter(s=>byId(s.id) && !isOut(s.id) && !ids.includes(s.id)).slice(0,4);
+}
+
+/* ============================================================
+   CART & CHECKOUT
+   ============================================================ */
+function cartTotals(){
+  const sub = cart.reduce((s,l)=>s + unitPrice(l.id,l.mods,!!l.rewardId)*l.qty, 0);
+  const pointsUsed = cart.filter(l=>l.rewardId).reduce((s,l)=>s+l.cost,0);
+  const tax = Math.round(sub*SETTINGS.tax*100)/100;
+  return {sub, tax, total:sub+tax, pointsUsed, earn:Math.floor(sub*SETTINGS.ppd*tierFor(profile).mult)};
+}
+function updateBadges(){
+  const n = cart.reduce((s,l)=>s+l.qty,0);
+  document.getElementById("cartCount").textContent = n;
+  document.getElementById("ptsPill").textContent = profile ? `★ ${profile.points.toLocaleString()} pts` : "★ Join Rewards";
+  document.getElementById("mobileCart").classList.toggle("has", n>0);
+  document.getElementById("mobileCartBtn").textContent = `View cart (${n}) · ${money(cartTotals().total)}`;
+}
+function openCart(){ renderCart(); document.getElementById("scrim").classList.add("show"); document.getElementById("cartDrawer").classList.add("show"); }
+function renderCart(){
+  const c = document.getElementById("cartContent"), f = document.getElementById("cartFoot");
+  if(!cart.length){
+    c.innerHTML = `<div class="empty"><div class="e">🛒</div><p>Your cart is empty.</p><button class="btn" onclick="closeAll();go('menu')">Browse menu</button></div>`;
+    f.innerHTML = ""; return;
+  }
+  const t = cartTotals(), u = profile;
+  c.innerHTML = cart.map((l,i)=>{ const m=byId(l.id); return `
+    <div class="line">
+      ${photoOf(m) ? `<img class="thumb" src="${esc(photoOf(m))}" alt="">` : `<div style="font-size:1.8rem">${m.emoji}</div>`}
+      <div class="info">
+        <b>${esc(m.name)}</b> ${l.rewardId?`<span class="tag gold">REWARD</span>`:""} ${lineOut(l)?`<span class="tag">SOLD OUT</span>`:""}
+        ${lineDesc(l)?`<div class="small muted">${esc(lineDesc(l))}</div>`:""}
+        ${l.notes?`<div class="small muted">“${esc(l.notes)}”</div>`:""}
+        <div class="small">${l.rewardId ? `−${l.cost} pts${unitPrice(l.id,l.mods,true)?" + "+money(unitPrice(l.id,l.mods,true)):""}` : money(unitPrice(l.id,l.mods)*l.qty)}</div>
+        ${!l.rewardId && pickable(m).some(o=>o.meal) && !l.mods?.includes("meal") ?
+          `<button class="btn ghost small" style="margin-top:6px;padding:5px 10px;border-color:var(--gold)" onclick="upgradeToMeal(${i})">⭐ Make it a meal +${money(pickable(m).find(o=>o.meal).price)}</button>`:""}
+      </div>
+      ${l.rewardId ? `<button class="btn ghost small" onclick="removeLine(${i})">Remove</button>` :
+       `<div class="qty"><button onclick="chgQty(${i},-1)">−</button><b>${l.qty}</b><button onclick="chgQty(${i},1)">+</button></div>`}
+    </div>`}).join("") +
+    (suggestions().length ? `<div style="margin-top:14px"><b>Complete your order</b><div class="upsell">${suggestions().map(s=>{const m=byId(s.id);return `
+      <div class="up">${photoOf(m)?`<img class="upimg" src="${esc(photoOf(m))}" alt="">`:`<div class="e">${m.emoji}</div>`}<div class="small muted">${s.why}</div><b class="small">${esc(m.name)}</b>
+      <button class="btn small" style="padding:6px" onclick="quickAdd('${m.id}')">+ ${money(m.price)}</button></div>`}).join("")}</div></div>` : "") +
+    `<div class="card" style="margin-top:14px;background:#fff8e8">
+      ${u ? `<b>★ You'll earn ${t.earn} points</b><div class="small muted">${tierFor(u).name} member · ${tierFor(u).mult}× points. Points are added when you pick up.</div>
+            <button class="btn ghost small" style="margin-top:8px" onclick="closeAll();go('rewards')">Redeem a reward</button>`
+          : `<b>★ Earn ${Math.floor(t.sub*SETTINGS.ppd)} points on this order</b><div class="small muted">Join Texas Bites Rewards at checkout and get ${SETTINGS.bonus} bonus points.</div>`}
+    </div>`;
+  f.innerHTML = `<div class="totals">
+      <div><span>Subtotal</span><span>${money(t.sub)}</span></div>
+      <div><span>Tax</span><span>${money(t.tax)}</span></div>
+      <div class="grand"><span>Total</span><span>${money(t.total)}</span></div></div>
+    ${SETTINGS.paused ? `<div class="banner" style="margin:12px 0 0">Online ordering is paused. Please try again shortly.</div>` :
+      `<button class="btn block" style="margin-top:12px" onclick="openCheckout()">Checkout</button>`}`;
+}
+function chgQty(i,d){ cart[i].qty += d; if(cart[i].qty<=0) cart.splice(i,1); saveCart(); updateBadges(); renderCart(); }
+function removeLine(i){ cart.splice(i,1); saveCart(); updateBadges(); renderCart(); }
+
+function pickupSlots(){
+  const out = [], start = new Date(Date.now() + 20*60000);
+  start.setMinutes(Math.ceil(start.getMinutes()/15)*15, 0, 0);
+  for(let i=0;i<12;i++) out.push(new Date(start.getTime()+i*15*60000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}));
+  return out;
+}
+function openCheckout(){
+  if(!cart.length) return;
+  if(SETTINGS.paused){ toast("Online ordering is paused"); return; }
+  const out = cart.filter(lineOut);
+  if(out.length){ const l=out[0]; toast(isOut(l.id) ? `Sorry, ${byId(l.id).name} just sold out — remove it to continue` : `Fries are sold out — remove the meal upgrade on ${byId(l.id).name}`); renderCart(); return; }
+  if(cart.some(l=>l.rewardId) && !profile){ toast("Sign in to Rewards to use your reward"); return; }
+  const u = profile, last = store.get("guest", {});
+  document.getElementById("cartDrawer").classList.remove("show");
+  document.getElementById("formModal").innerHTML = `
+    <div class="mhead"><h3 style="font-size:1.3rem">Checkout</h3><button class="x" onclick="closeAll()">×</button></div>
+    <div class="mbody">
+      <div class="field"><label>Name</label><input id="coName" maxlength="60" value="${esc(u?.name||last.name||"")}" placeholder="First name"></div>
+      <div class="field"><label>Phone</label><input id="coPhone" type="tel" value="${esc(u?fmtPhone(u.phone):fmtPhone(last.phone||""))}" ${u?"disabled":""} placeholder="(555) 555-5555"></div>
+      <div class="field"><label>Pickup time</label><select id="coTime"><option>ASAP (~20 min)</option>${pickupSlots().map(s=>`<option>${s}</option>`).join("")}</select></div>
+      <div class="field"><label>Order type</label><select id="coType"><option>Pickup</option><option>Curbside</option></select></div>
+      <div class="field"><label>Payment</label><select id="coPay"><option>Pay at pickup</option></select></div>
+      ${u ? "" : `<div class="card" style="background:#fff8e8;margin:0;padding:12px">
+        <label style="display:flex;gap:8px;align-items:center;font-weight:700;margin:0"><input type="checkbox" id="coJoin" checked onchange="document.getElementById('pinWrap').classList.toggle('hidden',!this.checked)"> Join Rewards & get ${SETTINGS.bonus} bonus points</label>
+        <div id="pinWrap" class="field" style="margin-top:8px"><label>Create a 4-digit Rewards PIN</label><input id="coPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div>
+        <div class="small muted">Already a member? <a href="#" onclick="closeAll();openSignIn(true);return false">Sign in</a></div></div>`}
+      <div class="totals"><div class="grand"><span>Total</span><span>${money(cartTotals().total)}</span></div></div>
+      <button class="btn block" id="placeBtn" onclick="placeOrder(this)">Place order</button>
+    </div>`;
+  showModal("formModal");
+}
+async function placeOrder(btn){
+  const name = document.getElementById("coName").value.trim();
+  const phone = profile ? profile.phone : normPhone(document.getElementById("coPhone").value);
+  if(!name) return toast("Please enter your name");
+  if(phone.length!==10) return toast("Please enter a 10-digit phone number");
+  const join = !profile && document.getElementById("coJoin")?.checked;
+  const pin = document.getElementById("coPin")?.value || "";
+  if(join && !/^\d{4}$/.test(pin)) return toast("Pick a 4-digit PIN for Rewards (or uncheck Join)");
+  await busy(btn, async ()=>{
+    if(join){
+      try{
+        const r = await api("tb_join", {p_name:name, p_phone:phone, p_pin:pin});
+        token = r.token; profile = r.profile; store.set("token", token);
+        toast(`Welcome to Rewards! +${SETTINGS.bonus} points`);
+      }catch(e){ if(e.code==="EXISTS"){ toast(e.message); closeAll(); openSignIn(true); return; } throw e; }
+    }
+    const o = await api("tb_place_order", {p_token:token, p_order:{
+      name, phone, time:document.getElementById("coTime").value, type:document.getElementById("coType").value,
+      lines: cart.map(l=>({id:l.id, qty:l.qty, flavors:l.flavors, mods:l.mods, notes:l.notes, rewardId:l.rewardId||null}))}});
+    if(!token){ tracks = [o.track, ...tracks].slice(0,20); store.set("tracks", tracks); }
+    store.set("guest", {name, phone});
+    cart = []; saveCart(); closeAll();
+    await Promise.all([loadMyOrders(), loadProfile()]);
+    go("orders"); toast(`Order #${o.num} placed!`);
+  });
+}
+
+/* ============================================================
+   REWARDS
+   ============================================================ */
+function renderRewards(){
+  const v = document.getElementById("view-rewards"), u = profile;
+  if(!u){
+    v.innerHTML = `
+      <div class="card loyal">
+        <div class="tier">TEXAS BITES REWARDS</div>
+        <h2 style="margin-top:10px">Eat. Earn. Repeat.</h2>
+        <p>Get <b>${SETTINGS.ppd} points for every $1</b>, a <b>${SETTINGS.bonus}-point welcome bonus</b>, and free food faster as you level up.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" style="background:#fff;color:var(--red)" onclick="openSignIn(false)">Join Rewards</button>
+          <button class="btn" style="background:rgba(255,255,255,.15)" onclick="openSignIn(true)">Sign in</button></div>
+      </div>
+      ${rewardsCatalog(null)} ${tiersCard(null)}`;
+    return;
+  }
+  const t = tierFor(u), nt = nextTier(u);
+  const nextR = REWARDS.find(r=>r.cost>u.points);
+  const pct = nextR ? Math.min(100, u.points/nextR.cost*100) : 100;
+  v.innerHTML = `
+    <div class="card loyal">
+      <div style="display:flex;justify-content:space-between;align-items:start;gap:10px">
+        <div><div class="small" style="opacity:.85">Hi, ${esc(u.name)} 👋</div><div class="big">${u.points.toLocaleString()}</div><div>points</div></div>
+        <div style="text-align:right"><span class="tier">${t.name.toUpperCase()} · ${t.mult}×</span><br>
+          <button class="pts-pill" style="margin-top:8px" onclick="signOut()">Sign out</button></div>
+      </div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="small">${nextR ? `${(nextR.cost-u.points).toLocaleString()} pts to ${nextR.name}` : "You can redeem any reward! 🎉"}
+        ${u.pending?` · <b>${u.pending} pts pending</b> from open orders`:""}</div>
+      <div class="small" style="opacity:.85;margin-top:4px">${nt ? `Spend ${money(nt.min-u.lifetime)} more to reach ${nt.name} (${nt.mult}× points)` : "Top tier reached — thanks for being a regular!"}</div>
+      <div class="small" style="opacity:.7;margin-top:6px">Member: ${fmtPhone(u.phone)}</div>
+    </div>
+    ${rewardsCatalog(u)}
+    ${tiersCard(u)}
+    <div class="card"><h3>Points history</h3><div class="hist">${(u.history||[]).map(h=>`
+      <div><span>${esc(h.d)}<br><span class="muted small">${new Date(h.t).toLocaleString()}</span></span>
+      <b style="color:${h.p>=0?"var(--green)":"var(--red)"}">${h.p>=0?"+":""}${h.p}</b></div>`).join("") || `<p class="muted">No activity yet.</p>`}</div></div>`;
+}
+function rewardsCatalog(u){
+  const inCart = cart.filter(l=>l.rewardId).reduce((s,l)=>s+l.cost,0);
+  return `<h2>Rewards</h2><div class="rewards">${REWARDS.map(r=>{
+    const m = byId(r.itemId), can = u && (u.points - inCart) >= r.cost && !isOut(r.itemId);
+    return `<div class="reward">${m && photoOf(m) ? `<img class="rimg" src="${esc(photoOf(m))}" alt="">` : `<div class="ico">${r.emoji}</div>`}<b>${esc(r.name)}</b><div class="muted small">${r.cost.toLocaleString()} points</div>
+      <button class="btn ${can?"":"ghost"}" ${u&&!can?"disabled":""} onclick="${u?`redeem('${r.id}')`:"openSignIn(false)"}">${u?(isOut(r.itemId)?"Sold out today":can?"Add to order":"Not enough points"):"Join to redeem"}</button></div>`;
+  }).join("")}</div><div style="height:16px"></div>`;
+}
+function tiersCard(u){
+  const t = u ? tierFor(u).name : null;
+  return `<div class="card"><h3>Member levels</h3><p class="muted small">Levels are based on lifetime spend and multiply the points you earn.</p>
+    ${TIERS.map(x=>`<div style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)${x.name===t?";font-weight:800;color:var(--red)":""}">
+      <span>${x.name}${x.name===t?" (you)":""}</span><span>${x.min?`${money(x.min)}+ spent`:"Join"} · ${x.mult}× points</span></div>`).join("")}</div>`;
+}
+function redeem(rid){
+  const r = REWARDS.find(x=>x.id===rid);
+  const inCart = cart.filter(l=>l.rewardId).reduce((s,l)=>s+l.cost,0);
+  if(!profile || profile.points - inCart < r.cost) return toast("Not enough points");
+  openItem(r.itemId, rid);
+}
+function openSignIn(existing){
+  document.getElementById("formModal").innerHTML = `
+    <div class="mhead"><h3 style="font-size:1.3rem">${existing?"Sign in to Rewards":"Join Texas Bites Rewards"}</h3><button class="x" onclick="closeAll()">×</button></div>
+    <div class="mbody">
+      ${existing ? "" : `<p class="muted" style="margin:0">Get ${SETTINGS.bonus} bonus points just for joining.</p>
+      <div class="field"><label>Name</label><input id="siName" maxlength="60" placeholder="First name"></div>`}
+      <div class="field"><label>Phone</label><input id="siPhone" type="tel" placeholder="(555) 555-5555" value="${esc(fmtPhone(store.get("guest",{}).phone||""))}"></div>
+      <div class="field"><label>${existing?"Your":"Create a"} 4-digit PIN</label><input id="siPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')doSignIn(${existing}, document.getElementById('siBtn'))"></div>
+      <button class="btn block" id="siBtn" onclick="doSignIn(${existing}, this)">${existing?"Sign in":"Join & get "+SETTINGS.bonus+" points"}</button>
+      <div class="small muted" style="text-align:center">${existing?`New here? <a href="#" onclick="openSignIn(false);return false">Join Rewards</a>`:`Already a member? <a href="#" onclick="openSignIn(true);return false">Sign in</a>`}</div>
+    </div>`;
+  showModal("formModal");
+}
+async function doSignIn(existing, btn){
+  const phone = normPhone(document.getElementById("siPhone").value), pin = document.getElementById("siPin").value;
+  if(phone.length!==10) return toast("Please enter a 10-digit phone number");
+  if(!/^\d{4}$/.test(pin)) return toast("PIN must be 4 digits");
+  await busy(btn, async ()=>{
+    let r;
+    if(existing){
+      r = await api("tb_login", {p_phone:phone, p_pin:pin});
+      if(r.error){ toast(r.error); if(r.code==="NOT_FOUND") openSignIn(false); return; }
+    } else {
+      const name = document.getElementById("siName").value.trim();
+      if(!name) return toast("Please enter your name");
+      try{ r = await api("tb_join", {p_name:name, p_phone:phone, p_pin:pin}); }
+      catch(e){ if(e.code==="EXISTS"){ toast(e.message); openSignIn(true); return; } throw e; }
+    }
+    token = r.token; profile = r.profile; store.set("token", token);
+    closeAll(); await loadMyOrders(); refreshVisible();
+    toast(existing ? `Welcome back, ${profile.name}!` : `Welcome! +${SETTINGS.bonus} bonus points`);
+  });
+}
+async function signOut(){
+  try{ await api("tb_logout", {p_token:token}); }catch{}
+  token = null; profile = null; store.del("token");
+  cart = cart.filter(l=>!l.rewardId); saveCart(); myOrders = myOrders.filter(o=>tracks.includes(o.track));
+  refreshVisible(); toast("Signed out");
+}
+
+/* ============================================================
+   MY ORDERS
+   ============================================================ */
+const STEPS = ["received","preparing","ready","completed"];
+const STATUS_TEXT = {received:"Order received", preparing:"Being prepared", ready:"Ready for pickup!", completed:"Picked up", cancelled:"Cancelled"};
+function orderCard(o, staff){
+  const idx = STEPS.indexOf(o.status);
+  const mins = Math.floor((Date.now() - new Date(o.created))/60000);
+  const late = staff && ["received","preparing"].includes(o.status) && mins >= 15;
+  return `<div class="order ${late?"late":""}">
+    <div class="top"><div><b style="font-size:1.1rem">#${o.num}</b> · ${esc(o.name)} ${o.member?`<span class="tag gold">★ Member</span>`:""}
+      <div class="small muted">${new Date(o.created).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})} · ${o.type} · ${esc(o.time)}${staff?` · ${fmtPhone(o.phone)}`:""}</div>
+      ${staff && idx>=0 && idx<3 ? `<div class="small" style="font-weight:700;color:${late?"var(--red)":"var(--muted)"}">⏱ ${mins} min ago</div>`:""}</div>
+      <span class="status s-${o.status}">${STATUS_TEXT[o.status]}</span></div>
+    ${o.status!=="cancelled"?`<div class="steps">${STEPS.map((s,i)=>`<span class="${i<=idx?"on":""}"></span>`).join("")}</div>`:""}
+    <div style="margin-top:8px">${o.lines.map(l=>`<div class="${staff?"":"small"}">${l.qty}× <b>${esc(l.name)}</b>${l.reward?" (reward)":""}${lineDesc(l)?" — "+esc(lineDesc(l)):""}${l.notes?` <i class="muted">“${esc(l.notes)}”</i>`:""}</div>`).join("")}</div>
+    <div class="small" style="margin-top:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+      <span><b>${money(o.total)}</b> · ${o.pay}</span>
+      ${o.member?`<span style="color:var(--gold);font-weight:700">★ ${o.pointsAwarded?"Earned":"Earns"} ${o.earn} pts${o.pointsUsed?` · used ${o.pointsUsed}`:""}</span>`:""}
+    </div>
+    ${staff ? staffActions(o) : (["completed","ready"].includes(o.status) ? `<button class="btn ghost small" style="margin-top:10px" onclick="reorder(${o.id})">Reorder</button>`:"")}
+  </div>`;
+}
+function renderOrders(){
+  const v = document.getElementById("view-orders");
+  v.innerHTML = `<h2>My orders</h2>` + (myOrders.length ? myOrders.map(o=>orderCard(o,false)).join("") :
+    `<div class="empty"><div class="e">🧾</div><p>No orders yet.</p><button class="btn" onclick="go('menu')">Start an order</button></div>`);
+}
+function reorder(id){
+  const o = myOrders.find(x=>x.id===id); if(!o) return;
+  const lines = o.lines.filter(l=>!l.reward);
+  const skipped = lines.filter(l=>isOut(l.id));
+  let droppedMeal = false;
+  lines.filter(l=>!isOut(l.id)).forEach(l=>{
+    let mods = l.mods||[];
+    if(mods.includes("meal") && isOut("fries")){ mods = mods.filter(x=>x!=="meal"); droppedMeal = true; }
+    addLine(l.id, l.qty, l.flavors||[], mods, l.notes||"");
+  });
+  if(skipped.length) toast(`${skipped.map(l=>l.name).join(", ")} sold out — skipped`);
+  else if(droppedMeal) toast("Fries are sold out — meal upgrade removed");
+  openCart();
+}
+
+/* ============================================================
+   STAFF / KITCHEN
+   ============================================================ */
+function renderKitchen(){
+  const v = document.getElementById("view-kitchen");
+  if(!staffTok){
+    v.innerHTML = `<div class="card" style="max-width:360px;margin:30px auto;text-align:center">
+      <div style="font-size:2.5rem">👩‍🍳</div><h3>Staff dashboard</h3><p class="muted small">Enter the staff PIN</p>
+      <div class="field"><input id="pin" type="password" inputmode="numeric" maxlength="8" style="text-align:center;font-size:1.4rem;letter-spacing:6px" onkeydown="if(event.key==='Enter')unlock(document.getElementById('unlockBtn'))"></div>
+      <button class="btn block" id="unlockBtn" style="margin-top:10px" onclick="unlock(this)">Unlock</button></div>`;
+    return;
+  }
+  if(!dash){ v.innerHTML = `<div class="empty"><div class="e">⏳</div><p>Loading orders…</p></div>`; return; }
+  v.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Kitchen ${SETTINGS.paused?`<span class="tag">ORDERING PAUSED</span>`:""}</h2>
+      <div style="display:flex;gap:8px"><button class="btn ghost small" onclick="chime();toast('🔔 Sound is on')">🔔 Test sound</button>
+      <button class="btn ghost small" onclick="lockStaff()">Lock</button></div></div>
+    <div class="stats">
+      <div class="stat"><span class="muted small">Open orders</span><b>${dash.open.length}</b></div>
+      <div class="stat"><span class="muted small">Today's orders</span><b>${dash.todayCount}</b></div>
+      <div class="stat"><span class="muted small">Today's sales</span><b>${money(dash.todaySales)}</b></div>
+      <div class="stat"><span class="muted small">Rewards members</span><b>${dash.memberCount}</b></div>
+    </div>
+    <h3>Open orders <span class="muted small">(oldest first · updates automatically)</span></h3>
+    <div class="kgrid">${dash.open.map(o=>orderCard(o,true)).join("") || `<p class="muted">No open orders. 🎉</p>`}</div>
+    <h3 style="margin-top:20px">Recently closed</h3>
+    <div class="kgrid">${dash.closed.map(o=>orderCard(o,true)).join("") || `<p class="muted">Nothing yet.</p>`}</div>
+
+    <div class="card" style="margin-top:20px">
+      <h3>Store controls</h3>
+      <div class="switch"><span><b>Pause online ordering</b><br><span class="small muted">Use when the kitchen is slammed</span></span>
+        <button class="tgl off-red ${SETTINGS.paused?"on":""}" onclick="togglePause(this)" aria-label="Pause ordering"></button></div>
+      <p class="small muted" style="margin:12px 0 4px">Menu items: switch off when sold out, and add a photo for each one.</p>
+      ${MENU.map(m=>`<div class="switch">
+        <span style="display:flex;align-items:center;gap:10px">${photoOf(m)?`<img class="thumb" src="${esc(photoOf(m))}" alt="">`:`<span class="thumb ph">${m.emoji}</span>`}
+          <span>${esc(m.name)}<br><span class="small"><a href="#" onclick="pickPhoto('${m.id}');return false">${photoOf(m)?"Change photo":"Add photo"}</a>
+          · <a href="#" onclick="photoLink('${m.id}');return false">Paste link</a>
+          ${m.photoVer?` · <a href="#" style="color:var(--red)" onclick="removePhoto('${m.id}');return false">Remove</a>`:""}</span></span></span>
+        <button class="tgl ${m.soldOut?"":"on"}" onclick="toggleSoldOut('${m.id}', this)" aria-label="Toggle ${esc(m.name)}"></button></div>`).join("")}
+    </div>
+    <div class="card"><h3>Members <span class="muted small">(top 50 by spend)</span></h3>${dash.members.map(c=>`
+      <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)" class="small">
+        <span><b>${esc(c.name)}</b> · ${fmtPhone(c.phone)} · ${c.tier}</span><span>${c.points.toLocaleString()} pts · ${money(c.lifetime)} lifetime</span></div>`).join("") || `<p class="muted small">No members yet.</p>`}</div>
+    <div class="card"><h3>Change staff PIN</h3>
+      <div style="display:flex;gap:8px"><input id="newPin" type="password" inputmode="numeric" maxlength="8" placeholder="New PIN (4–8 digits)" style="flex:1;padding:11px;border:1px solid var(--line);border-radius:10px">
+      <button class="btn" onclick="changePin(this)">Save</button></div>
+      <div class="small muted" style="margin-top:6px">Signs out every other staff device.</div></div>`;
+}
+function staffActions(o){
+  const next = {received:["preparing","Start preparing"], preparing:["ready","Mark ready"], ready:["completed","Picked up"]}[o.status];
+  if(!next) return "";
+  return `<div class="kcols"><button class="btn" onclick="setStatus(${o.id},'${next[0]}',this)">${next[1]}</button>
+    <button class="btn ghost" onclick="if(confirm('Cancel order #${o.num}?'))setStatus(${o.id},'cancelled',this)">Cancel</button></div>`;
+}
+async function staffCall(fn, args){
+  try{ return await api(fn, {p_token:staffTok, ...args}); }
+  catch(e){ if(e.code==="STAFF_AUTH"){ staffTok=null; store.del("staff"); dash=null; renderKitchen(); } throw e; }
+}
+async function unlock(btn){
+  const pin = document.getElementById("pin").value;
+  await busy(btn, async ()=>{
+    const r = await api("tb_staff_login", {p_pin:pin});
+    if(r.error) return toast(r.error);
+    staffTok = r.token; store.set("staff", staffTok); lastOrderId = null;
+    chime();  // unlocks audio on tablets (needs a tap first)
+    await loadDash(); renderKitchen();
+  });
+}
+async function lockStaff(){ try{ await api("tb_staff_logout", {p_token:staffTok}); }catch{} staffTok=null; dash=null; store.del("staff"); renderKitchen(); }
+async function setStatus(id, status, btn){
+  await busy(btn, async ()=>{
+    const o = await staffCall("tb_staff_set_status", {p_order_id:id, p_status:status});
+    await loadDash(); renderKitchen(); toast(`#${o.num}: ${STATUS_TEXT[o.status]}`);
+  });
+}
+async function togglePause(btn){
+  await busy(null, async ()=>{
+    await staffCall("tb_staff_set_paused", {p_paused:!SETTINGS.paused});
+    SETTINGS.paused = !SETTINGS.paused; renderKitchen(); toast(SETTINGS.paused?"Online ordering paused":"Online ordering resumed");
+  });
+}
+async function toggleSoldOut(id){
+  const m = byId(id);
+  await busy(null, async ()=>{
+    await staffCall("tb_staff_set_sold_out", {p_item:id, p_sold_out:!m.soldOut});
+    m.soldOut = !m.soldOut; renderKitchen(); toast(`${m.name}: ${m.soldOut?"sold out":"available"}`);
+  });
+}
+async function changePin(btn){
+  const p = document.getElementById("newPin").value;
+  if(!/^\d{4,8}$/.test(p)) return toast("PIN must be 4–8 digits");
+  await busy(btn, async ()=>{ await staffCall("tb_staff_change_pin", {p_new_pin:p}); document.getElementById("newPin").value=""; toast("Staff PIN changed"); });
+}
+
+/* ---- Photos: resize on the device, then save ---- */
+function pickPhoto(id){
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*";
+  inp.onchange = async () => {
+    const f = inp.files[0]; if(!f) return;
+    toast("Uploading photo…");
+    try{ await savePhoto(id, await resizeImage(f, 900, 0.8)); }catch(e){ toast(e.message || "Couldn't read that image"); }
+  };
+  inp.click();
+}
+function resizeImage(file, max, quality){
+  return new Promise((resolve, reject)=>{
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      // crop to 4:3 so every card lines up, then scale down
+      const ratio = 4/3; let sw = img.width, sh = img.height, sx = 0, sy = 0;
+      if(sw/sh > ratio){ sw = sh*ratio; sx = (img.width-sw)/2; } else { sh = sw/ratio; sy = (img.height-sh)/2; }
+      const w = Math.min(max, sw), h = w/ratio;
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      c.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+      URL.revokeObjectURL(url);
+      let q = quality, out = c.toDataURL("image/jpeg", q);
+      while(out.length > 450000 && q > 0.4){ q -= 0.1; out = c.toDataURL("image/jpeg", q); }
+      resolve(out);
+    };
+    img.onerror = () => reject(new Error("Couldn't read that image"));
+    img.src = url;
+  });
+}
+async function savePhoto(id, src){
+  const ver = await staffCall("tb_staff_set_photo", {p_item:id, p_photo:src});
+  const m = byId(id);
+  if(src){ photos[id] = {ver, src}; m.photoVer = ver; } else { delete photos[id]; m.photoVer = 0; }
+  store.set("photos", photos); refreshVisible(); toast(src ? "Photo saved" : "Photo removed");
+}
+function photoLink(id){
+  const url = prompt("Paste an image link (must start with https://)");
+  if(!url) return;
+  if(!/^https:\/\//.test(url.trim())) return toast("Link must start with https://");
+  savePhoto(id, url.trim()).catch(e=>toast(e.message));
+}
+function removePhoto(id){ if(confirm("Remove this photo?")) savePhoto(id, null).catch(e=>toast(e.message)); }
+
+function chime(){
+  try{
+    const ac = chime.ac || (chime.ac = new (window.AudioContext||window.webkitAudioContext)());
+    ac.resume?.();
+    [880,1320,880,1320].forEach((f,i)=>{ const o=ac.createOscillator(), g=ac.createGain(), t=ac.currentTime+i*.2;
+      o.frequency.value=f; o.connect(g); g.connect(ac.destination);
+      g.gain.setValueAtTime(.3, t); g.gain.exponentialRampToValueAtTime(.001, t+.3); o.start(t); o.stop(t+.32); });
+  }catch{}
+}
+
+/* ============================================================
+   START
+   ============================================================ */
+(async function start(){
+  const cached = store.get("menu", null);
+  if(cached){ applyMenu(cached); }
+  renderMenu(); updateBadges();
+  try{ await loadMenu(); }
+  catch(e){ if(!cached){ document.getElementById("menuList").innerHTML = `<div class="empty"><div class="e">📡</div><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button></div>`; return; } }
+  await Promise.all([loadProfile(), loadMyOrders()]);
+  refreshVisible();
+  poll(); setInterval(poll, 5000);
+  // keep "minutes ago" timers fresh on the kitchen screen (skip while typing)
+  setInterval(()=>{ if(activeTab()==="kitchen" && dash && document.activeElement?.tagName!=="INPUT") renderKitchen(); }, 30000);
+  document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) poll(); });
+})();
+
+</script>
+</body>
+</html>

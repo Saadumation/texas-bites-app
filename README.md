@@ -1,1 +1,32 @@
-# texas-bites-app
+# Texas Bites – Online Ordering & Rewards
+
+A single-page web app (`index.html`) backed by Supabase.
+
+## What's where
+- `index.html` – the whole app: menu, cart, checkout, rewards, order tracking, staff/kitchen screen.
+- `supabase/001_texas_bites.sql` – database schema and server functions.
+- `supabase/002_seed.sql` – menu, options, flavors, rewards and member levels.
+
+## Backend
+- Supabase project: **ai-autopilot** (shared because the free plan allows only 2 projects).
+  Everything lives in its own private schema `texas_bites`; the app only calls the `tb_*` functions.
+  To move to a dedicated project later, run both SQL files there and change `SUPABASE_URL` / `SUPABASE_KEY` at the top of the script in `index.html`.
+- The server sets every price, checks points, sold-out items and PINs. The browser can't change prices or points.
+- The kitchen screen and customer order status refresh every 5 seconds.
+
+## Editing the menu or prices
+Use the Supabase dashboard → Table Editor → schema `texas_bites` → `menu_items`, `mods`, `rewards`, `tiers`, `settings` (tax rate, points per $1, sign-up bonus).
+Changes show up in the app within ~5 seconds.
+
+## Photos
+Staff tab → unlock → Store controls → **Add photo** next to each item (works with a phone camera).
+Photos are cropped to 4:3 and compressed on the device before upload. You can also **Paste link** to an https image.
+
+## Hosting
+`index.html` is a static file: host it on Netlify, Vercel, Cloudflare Pages or GitHub Pages (drag-and-drop works on Netlify).
+
+## Before launch
+- Change the staff PIN (Staff tab → Change staff PIN).
+- Set real prices for options, drinks and the meal upgrade.
+- Add online card payment (Stripe/Square) if wanted.
+- Consider SMS verification for Rewards sign-up (customers currently use phone + 4-digit PIN).
