@@ -12,7 +12,7 @@ alter table texas_bites.customers
 -- Wording shown next to the checkbox; stored with each opt-in as proof of consent
 alter table texas_bites.settings
   add column sms_consent_text text not null default
-    'Text me deals and offers from Texas Bites. Up to 4 msgs/month. Msg & data rates may apply. Consent is not required to buy. Reply STOP to opt out, HELP for help.';
+    'Text me deals and offers from Texas Bites. Up to 8 msgs/month. Msg & data rates may apply. Consent is not required to buy. Reply STOP to opt out, HELP for help.';
 
 -- ---------- Deals -----------------------------------------------------
 create table texas_bites.deals (

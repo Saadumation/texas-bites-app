@@ -31,7 +31,7 @@ Deals show on the menu and apply automatically at checkout: the single best disc
 - Customers opt in with an **unticked** box when joining Rewards (or later on the Rewards page). The exact wording they
   agreed to and the time are saved with each opt-in.
 - Staff tab → **Download opted-in list (CSV)**, then upload it to a texting service (SimpleTexting, Textedly, Twilio…).
-- Only text people on that list, keep to the frequency in the wording (up to 4/month), and honor STOP replies
+- Only text people on that list, keep to the frequency in the wording (up to 8/month), and honor STOP replies
   (texting services do this automatically). The wording lives in `texas_bites.settings.sms_consent_text`.
 
 ## Hosting
