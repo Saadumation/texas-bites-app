@@ -933,6 +933,9 @@ function renderKitchen(){
     <div class="card"><h3>Members <span class="muted small">(top 50 by spend · 📱 = texts OK)</span></h3>${dash.members.map(c=>`
       <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)" class="small">
         <span><b>${esc(c.name)}</b> · ${fmtPhone(c.phone)} · ${c.tier}${c.sms?" · 📱":""}</span><span>${c.points.toLocaleString()} pts · ${money(c.lifetime)} lifetime</span></div>`).join("") || `<p class="muted small">No members yet.</p>`}</div>
+    <div class="card"><h3>Backup</h3>
+      <p class="small muted" style="margin-top:0">A full copy of the database is also saved automatically every night. This button saves a copy to this device too: members, points, orders, menu, deals and settings. (PIN codes are not included, for safety.)</p>
+      <button class="btn ghost" onclick="downloadBackup(this)">⬇ Download backup</button></div>
     <div class="card"><h3>Change staff PIN</h3>
       <div style="display:flex;gap:8px"><input id="newPin" type="password" inputmode="numeric" maxlength="8" placeholder="New PIN (4–8 digits)" style="flex:1;padding:11px;border:1px solid var(--line);border-radius:10px">
       <button class="btn" onclick="changePin(this)">Save</button></div>
@@ -1079,6 +1082,16 @@ async function downloadSmsList(btn){
     a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
     a.download = `texas-bites-text-list-${new Date().toISOString().slice(0,10)}.csv`;
     a.click(); toast(`Downloaded ${rows.length} contact${rows.length===1?"":"s"}`);
+  });
+}
+async function downloadBackup(btn){
+  await busy(btn, async ()=>{
+    const data = await staffCall("tb_staff_backup", {});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], {type:"application/json"}));
+    a.download = `texas-bites-backup-${new Date().toLocaleDateString("en-CA")}.json`;
+    a.click();
+    toast(`Backup saved: ${data.customers.length} members, ${data.orders.length} orders`);
   });
 }
 async function unlock(btn){
