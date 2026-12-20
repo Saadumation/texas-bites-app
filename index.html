@@ -160,6 +160,20 @@
   .rimg{width:100%;height:110px;object-fit:cover;border-radius:10px}
   .order.late{box-shadow:0 0 0 2px var(--red),var(--shadow)}
   .switch a{color:var(--red);font-weight:600}
+  .deals{display:flex;gap:12px;overflow-x:auto;padding:2px 2px 10px;margin-bottom:8px}
+  .deal{flex:none;width:240px;border-radius:14px;padding:14px;background:linear-gradient(135deg,#fff3d9,#ffe2b0);border:1px solid #f1cf8a;display:flex;flex-direction:column;gap:4px}
+  .deal.locked{background:#fff;border-style:dashed;border-color:var(--gold)}
+  .deal .dk{font-size:.72rem;font-weight:800;letter-spacing:.5px;text-transform:uppercase;color:#8a5b00}
+  .deal b{font-size:1.05rem}
+  .dealbar{background:#e2f5e4;color:var(--green);border-radius:10px;padding:10px 12px;font-weight:700;margin-top:12px}
+  .dealbar.hint{background:#fff3d9;color:#8a5b00}
+  .consent{display:flex;gap:10px;align-items:flex-start;font-size:.82rem;color:var(--muted);line-height:1.35;margin:0;font-weight:400}
+  .consent input{margin-top:3px;width:18px;height:18px;flex:none}
+  .dl{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+  .dl.off{opacity:.5}
+  .days{display:flex;gap:4px;flex-wrap:wrap}
+  .days label{display:flex;align-items:center;gap:3px;font-weight:600;border:1px solid var(--line);border-radius:8px;padding:5px 8px;margin:0;background:#fff}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 </style>
 </head>
 <body>
@@ -192,6 +206,7 @@
       <div class="deal">🔥 Smash Burger Combo<br><span class="small">Buy 1, get 1 free</span></div>
     </div>
     <div id="pausedBanner"></div>
+    <div id="dealsStrip"></div>
     <div id="orderAgain"></div>
     <div class="chips" id="chips"></div>
     <div id="menuList"></div>
@@ -268,6 +283,8 @@ let photos   = store.get("photos", {});        // id -> {ver, src}
 let profile  = null;
 let myOrders = [];
 let dash     = null;
+let DEALS    = [];                         // deals running now (with eligibility for this customer)
+let staffDeals = null;
 let lastVersion = null, lastOrderId = null;
 let catFilter = "All";
 
@@ -291,6 +308,46 @@ const photoOf   = m => m && m.photoVer && photos[m.id]?.ver === m.photoVer ? pho
 const artHTML   = (m, cls="art") => photoOf(m)
   ? `<div class="${cls} has-photo"><img src="${esc(photoOf(m))}" alt="${esc(m.name)}" loading="lazy"></div>`
   : `<div class="${cls}">${m.emoji}</div>`;
+
+/* ============================================================
+   DEALS (server decides; this mirrors it for the cart preview)
+   ============================================================ */
+const DAYN = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function dealHeadline(d){
+  const it = d.itemId && byId(d.itemId);
+  return {amount_off:`${money(d.value)} off`, percent_off:`${Number(d.value)}% off`,
+          free_item:`Free ${it?it.name:"item"}`, points_mult:`${Number(d.value)}× points`}[d.kind];
+}
+function dealTerms(d, staff){
+  const t = [];
+  if(Number(d.minSub)) t.push(`orders ${money(d.minSub)}+`);
+  if(d.kind==="free_item") t.push(`with ${byId(d.itemId)?.name||"item"} in your order`);
+  if(d.days?.length && d.days.length<7) t.push(d.days.map(x=>DAYN[x]).join("/"));
+  if(d.endsOn) t.push(`ends ${new Date(d.endsOn+"T12:00").toLocaleDateString([], {month:"short", day:"numeric"})}`);
+  if(!staff && d.audience==="members") t.push("Rewards members");
+  if(!staff && d.audience==="lapsed") t.push("welcome-back offer");
+  return t.join(" · ");
+}
+function dealCalc(){
+  const sub = cart.reduce((s,l)=>s + unitPrice(l.id,l.mods,!!l.rewardId)*l.qty, 0);
+  let disc = 0, deal = null, pmult = 1, pdeal = null, hint = null;
+  for(const d of DEALS.filter(d=>d.eligible)){
+    if(sub < Number(d.minSub)){
+      const gap = Number(d.minSub) - sub;
+      if(d.kind!=="points_mult" || profile) if(!hint || gap < hint.gap) hint = {gap, d};
+      continue;
+    }
+    if(d.kind==="points_mult"){ if(profile && Number(d.value) > pmult){ pmult = Number(d.value); pdeal = d; } continue; }
+    let v = d.kind==="amount_off" ? Math.min(Number(d.value), sub)
+          : d.kind==="percent_off" ? Math.round(sub*Number(d.value))/100
+          : (cart.some(l=>l.id===d.itemId && !l.rewardId) ? Number(byId(d.itemId)?.price||0) : 0);
+    if(v > disc){ disc = v; deal = d; }
+  }
+  disc = Math.round(Math.min(disc, sub)*100)/100;
+  if(hint && deal && dealValueAt(hint.d, Number(hint.d.minSub)) <= disc) hint = null;  // don't nudge toward a worse deal
+  return {sub, disc, deal, pmult, pdeal, hint};
+}
+function dealValueAt(d, sub){ return d.kind==="amount_off" ? Number(d.value) : d.kind==="percent_off" ? sub*Number(d.value)/100 : d.kind==="points_mult" ? Infinity : Number(byId(d.itemId)?.price||0); }
 
 /* ============================================================
    NAV / UI helpers
@@ -320,7 +377,7 @@ async function busy(btn, fn){
 function applyMenu(d){
   MENU = d.items || []; MODS = d.mods || {}; FLAVORS = d.flavors || []; REWARDS = d.rewards || [];
   TIERS = (d.tiers || []).map(t=>({...t, min:Number(t.min), mult:Number(t.mult)}));
-  SETTINGS = {paused:d.settings.paused, tax:Number(d.settings.tax), ppd:d.settings.ppd, bonus:d.settings.bonus};
+  SETTINGS = {paused:d.settings.paused, tax:Number(d.settings.tax), ppd:d.settings.ppd, bonus:d.settings.bonus, smsConsent:d.settings.smsConsent||""};
 }
 async function loadMenu(){
   const d = await api("tb_menu");
@@ -337,6 +394,9 @@ async function loadPhotos(){
   }
   store.set("photos", photos);
   if(need.length) refreshVisible();
+}
+async function loadDeals(){
+  try{ DEALS = await api("tb_deals", {p_token:token}); }catch{}
 }
 async function loadProfile(){
   if(!token){ profile = null; return; }
@@ -363,11 +423,11 @@ async function poll(){
     const v = await api("tb_version");
     if(v !== lastVersion){
       const first = lastVersion === null; lastVersion = v;
-      if(!first) await loadMenu();
+      if(!first) await Promise.all([loadMenu(), loadDeals()]);
       const tab = activeTab();
       if(tab==="orders" || myOrders.length || !first) await loadMyOrders();
       if(token) await loadProfile();
-      if(staffTok) await loadDash();
+      if(staffTok){ await loadDash(); if(staffDeals) await loadStaffDeals(); }
       refreshVisible();
     }
   }catch{}
@@ -381,6 +441,7 @@ function renderMenu(){
   if(!MENU.length){ list.innerHTML = `<div class="empty"><div class="e">⏳</div><p>Loading menu…</p></div>`; return; }
   document.getElementById("pausedBanner").innerHTML = SETTINGS.paused ? `<div class="banner">⏸ Online ordering is paused right now — the kitchen is catching up. Please check back in a few minutes.</div>` : "";
   renderOrderAgain();
+  renderDealsStrip();
   const cats = [...new Set(MENU.map(m=>m.cat))];
   if(catFilter!=="All" && !cats.includes(catFilter)) catFilter = "All";
   document.getElementById("chips").innerHTML = ["All",...cats].map(c =>
@@ -399,6 +460,22 @@ function renderMenu(){
         </div>
       </div>`).join("")}
     </div>`).join("");
+}
+function renderDealsStrip(){
+  const el = document.getElementById("dealsStrip");
+  if(!DEALS.length){ el.innerHTML = ""; return; }
+  el.innerHTML = `<h2 style="margin-top:0">🔥 Today's deals</h2>${dealsCards()}`;
+}
+function dealsCards(){
+  return `<div class="deals">${DEALS.map(d=>`
+    <div class="deal ${d.eligible?"":"locked"}">
+      <span class="dk">${d.eligible ? (d.audience==="all" ? "Deal" : "Member deal") : "🔒 Members only"}</span>
+      <b>${esc(dealHeadline(d))}</b>
+      <span class="small"><b>${esc(d.title)}</b>${d.desc?` — ${esc(d.desc)}`:""}</span>
+      <span class="small muted">${esc(dealTerms(d))}</span>
+      ${d.eligible ? `<span class="small" style="color:var(--green);font-weight:700;margin-top:auto">✓ Applied automatically at checkout</span>`
+        : `<button class="btn small" style="margin-top:auto;padding:6px" onclick="openSignIn(false)">Join Rewards to unlock</button>`}
+    </div>`).join("")}</div>`;
 }
 function renderOrderAgain(){
   const el = document.getElementById("orderAgain");
@@ -493,10 +570,11 @@ function suggestions(){
    CART & CHECKOUT
    ============================================================ */
 function cartTotals(){
-  const sub = cart.reduce((s,l)=>s + unitPrice(l.id,l.mods,!!l.rewardId)*l.qty, 0);
+  const dc = dealCalc(), sub = dc.sub, net = sub - dc.disc;
   const pointsUsed = cart.filter(l=>l.rewardId).reduce((s,l)=>s+l.cost,0);
-  const tax = Math.round(sub*SETTINGS.tax*100)/100;
-  return {sub, tax, total:sub+tax, pointsUsed, earn:Math.floor(sub*SETTINGS.ppd*tierFor(profile).mult)};
+  const tax = Math.round(net*SETTINGS.tax*100)/100;
+  return {sub, disc:dc.disc, deal:dc.deal, pmult:dc.pmult, pdeal:dc.pdeal, hint:dc.hint, tax, total:net+tax, pointsUsed,
+          earn:Math.floor(net*SETTINGS.ppd*tierFor(profile).mult*dc.pmult)};
 }
 function updateBadges(){
   const n = cart.reduce((s,l)=>s+l.qty,0);
@@ -531,12 +609,17 @@ function renderCart(){
       <div class="up">${photoOf(m)?`<img class="upimg" src="${esc(photoOf(m))}" alt="">`:`<div class="e">${m.emoji}</div>`}<div class="small muted">${s.why}</div><b class="small">${esc(m.name)}</b>
       <button class="btn small" style="padding:6px" onclick="quickAdd('${m.id}')">+ ${money(m.price)}</button></div>`}).join("")}</div></div>` : "") +
     `<div class="card" style="margin-top:14px;background:#fff8e8">
-      ${u ? `<b>★ You'll earn ${t.earn} points</b><div class="small muted">${tierFor(u).name} member · ${tierFor(u).mult}× points. Points are added when you pick up.</div>
+      ${u ? `<b>★ You'll earn ${t.earn} points${t.pdeal?` <span class="tag gold">${Number(t.pdeal.value)}× ${esc(t.pdeal.title)}</span>`:""}</b><div class="small muted">${tierFor(u).name} member · ${tierFor(u).mult}× points. Points are added when you pick up.</div>
             <button class="btn ghost small" style="margin-top:8px" onclick="closeAll();go('rewards')">Redeem a reward</button>`
-          : `<b>★ Earn ${Math.floor(t.sub*SETTINGS.ppd)} points on this order</b><div class="small muted">Join Texas Bites Rewards at checkout and get ${SETTINGS.bonus} bonus points.</div>`}
+          : `<b>★ Earn ${Math.floor((t.sub-t.disc)*SETTINGS.ppd)} points on this order</b><div class="small muted">Join Texas Bites Rewards at checkout and get ${SETTINGS.bonus} bonus points.</div>`}
     </div>`;
-  f.innerHTML = `<div class="totals">
+  const lockedMember = !u && DEALS.some(d=>!d.eligible && d.audience==="members");
+  f.innerHTML = `${t.deal ? `<div class="dealbar" style="margin:0 0 10px">🎉 ${esc(t.deal.title)} applied — you save ${money(t.disc)}</div>` :
+      t.hint ? `<div class="dealbar hint" style="margin:0 0 10px">Add ${money(t.hint.gap)} more to get ${esc(dealHeadline(t.hint.d))} (${esc(t.hint.d.title)})</div>` :
+      lockedMember ? `<div class="dealbar hint" style="margin:0 0 10px">🔒 Members get extra deals — join Rewards at checkout</div>` : ""}
+    <div class="totals">
       <div><span>Subtotal</span><span>${money(t.sub)}</span></div>
+      ${t.disc?`<div style="color:var(--green);font-weight:700"><span>${esc(t.deal.title)}</span><span>−${money(t.disc)}</span></div>`:""}
       <div><span>Tax</span><span>${money(t.tax)}</span></div>
       <div class="grand"><span>Total</span><span>${money(t.total)}</span></div></div>
     ${SETTINGS.paused ? `<div class="banner" style="margin:12px 0 0">Online ordering is paused. Please try again shortly.</div>` :
@@ -550,6 +633,9 @@ function pickupSlots(){
   start.setMinutes(Math.ceil(start.getMinutes()/15)*15, 0, 0);
   for(let i=0;i<12;i++) out.push(new Date(start.getTime()+i*15*60000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}));
   return out;
+}
+function consentBox(id){
+  return `<label class="consent" style="margin-top:10px"><input type="checkbox" id="${id}"><span>${esc(SETTINGS.smsConsent)}</span></label>`;
 }
 function openCheckout(){
   if(!cart.length) return;
@@ -569,9 +655,10 @@ function openCheckout(){
       <div class="field"><label>Payment</label><select id="coPay"><option>Pay at pickup</option></select></div>
       ${u ? "" : `<div class="card" style="background:#fff8e8;margin:0;padding:12px">
         <label style="display:flex;gap:8px;align-items:center;font-weight:700;margin:0"><input type="checkbox" id="coJoin" checked onchange="document.getElementById('pinWrap').classList.toggle('hidden',!this.checked)"> Join Rewards & get ${SETTINGS.bonus} bonus points</label>
-        <div id="pinWrap" class="field" style="margin-top:8px"><label>Create a 4-digit Rewards PIN</label><input id="coPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div>
+        <div id="pinWrap"><div class="field" style="margin-top:8px"><label>Create a 4-digit Rewards PIN</label><input id="coPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••"></div>
+          ${consentBox("coSms")}</div>
         <div class="small muted">Already a member? <a href="#" onclick="closeAll();openSignIn(true);return false">Sign in</a></div></div>`}
-      <div class="totals"><div class="grand"><span>Total</span><span>${money(cartTotals().total)}</span></div></div>
+      <div class="totals">${cartTotals().disc?`<div style="color:var(--green);font-weight:700"><span>${esc(cartTotals().deal.title)}</span><span>−${money(cartTotals().disc)}</span></div>`:""}<div class="grand"><span>Total</span><span>${money(cartTotals().total)}</span></div></div>
       <button class="btn block" id="placeBtn" onclick="placeOrder(this)">Place order</button>
     </div>`;
   showModal("formModal");
@@ -587,8 +674,8 @@ async function placeOrder(btn){
   await busy(btn, async ()=>{
     if(join){
       try{
-        const r = await api("tb_join", {p_name:name, p_phone:phone, p_pin:pin});
-        token = r.token; profile = r.profile; store.set("token", token);
+        const r = await api("tb_join", {p_name:name, p_phone:phone, p_pin:pin, p_sms_optin:!!document.getElementById("coSms")?.checked});
+        token = r.token; profile = r.profile; store.set("token", token); await loadDeals();
         toast(`Welcome to Rewards! +${SETTINGS.bonus} points`);
       }catch(e){ if(e.code==="EXISTS"){ toast(e.message); closeAll(); openSignIn(true); return; } throw e; }
     }
@@ -598,8 +685,8 @@ async function placeOrder(btn){
     if(!token){ tracks = [o.track, ...tracks].slice(0,20); store.set("tracks", tracks); }
     store.set("guest", {name, phone});
     cart = []; saveCart(); closeAll();
-    await Promise.all([loadMyOrders(), loadProfile()]);
-    go("orders"); toast(`Order #${o.num} placed!`);
+    await Promise.all([loadMyOrders(), loadProfile(), loadDeals()]);
+    go("orders"); toast(`Order #${o.num} placed!${Number(o.discount)?` You saved ${money(o.discount)}`:""}`);
   });
 }
 
@@ -637,6 +724,11 @@ function renderRewards(){
       <div class="small" style="opacity:.85;margin-top:4px">${nt ? `Spend ${money(nt.min-u.lifetime)} more to reach ${nt.name} (${nt.mult}× points)` : "Top tier reached — thanks for being a regular!"}</div>
       <div class="small" style="opacity:.7;margin-top:6px">Member: ${fmtPhone(u.phone)}</div>
     </div>
+    <div class="card">
+      <div class="switch" style="border:0;padding:0"><span><b>📱 Text me deals</b><br><span class="small muted">${u.smsOptin?"You're getting our deals by text. Reply STOP to any text, or switch off here.":"Get double-points days and members-only offers first."}</span></span>
+        <button class="tgl ${u.smsOptin?"on":""}" onclick="toggleSms()" aria-label="Text me deals"></button></div>
+    </div>
+    ${DEALS.length ? `<h2>Your deals</h2>${dealsCards()}` : ""}
     ${rewardsCatalog(u)}
     ${tiersCard(u)}
     <div class="card"><h3>Points history</h3><div class="hist">${(u.history||[]).map(h=>`
@@ -671,6 +763,7 @@ function openSignIn(existing){
       <div class="field"><label>Name</label><input id="siName" maxlength="60" placeholder="First name"></div>`}
       <div class="field"><label>Phone</label><input id="siPhone" type="tel" placeholder="(555) 555-5555" value="${esc(fmtPhone(store.get("guest",{}).phone||""))}"></div>
       <div class="field"><label>${existing?"Your":"Create a"} 4-digit PIN</label><input id="siPin" type="password" inputmode="numeric" maxlength="4" placeholder="••••" onkeydown="if(event.key==='Enter')doSignIn(${existing}, document.getElementById('siBtn'))"></div>
+      ${existing ? "" : consentBox("siSms")}
       <button class="btn block" id="siBtn" onclick="doSignIn(${existing}, this)">${existing?"Sign in":"Join & get "+SETTINGS.bonus+" points"}</button>
       <div class="small muted" style="text-align:center">${existing?`New here? <a href="#" onclick="openSignIn(false);return false">Join Rewards</a>`:`Already a member? <a href="#" onclick="openSignIn(true);return false">Sign in</a>`}</div>
     </div>`;
@@ -688,18 +781,38 @@ async function doSignIn(existing, btn){
     } else {
       const name = document.getElementById("siName").value.trim();
       if(!name) return toast("Please enter your name");
-      try{ r = await api("tb_join", {p_name:name, p_phone:phone, p_pin:pin}); }
+      try{ r = await api("tb_join", {p_name:name, p_phone:phone, p_pin:pin, p_sms_optin:!!document.getElementById("siSms")?.checked}); }
       catch(e){ if(e.code==="EXISTS"){ toast(e.message); openSignIn(true); return; } throw e; }
     }
     token = r.token; profile = r.profile; store.set("token", token);
-    closeAll(); await loadMyOrders(); refreshVisible();
+    closeAll(); await Promise.all([loadMyOrders(), loadDeals()]); refreshVisible();
     toast(existing ? `Welcome back, ${profile.name}!` : `Welcome! +${SETTINGS.bonus} bonus points`);
+  });
+}
+async function toggleSms(){
+  if(!profile) return;
+  if(!profile.smsOptin){
+    // opting in needs the consent wording shown and agreed to
+    document.getElementById("formModal").innerHTML = `
+      <div class="mhead"><h3 style="font-size:1.3rem">📱 Text me deals</h3><button class="x" onclick="closeAll()">×</button></div>
+      <div class="mbody"><p class="small muted" style="margin:0">Texts go to ${fmtPhone(profile.phone)}.</p>
+        ${consentBox("tgSms")}
+        <button class="btn block" onclick="if(!document.getElementById('tgSms').checked) return toast('Tick the box to agree'); setSms(true, this)">Turn on texts</button></div>`;
+    showModal("formModal"); return;
+  }
+  setSms(false);
+}
+async function setSms(on, btn){
+  await busy(btn, async ()=>{
+    profile = await api("tb_set_sms_optin", {p_token:token, p_optin:on});
+    closeAll(); renderRewards(); toast(on ? "You'll get our deals by text 🎉" : "Texts turned off");
   });
 }
 async function signOut(){
   try{ await api("tb_logout", {p_token:token}); }catch{}
   token = null; profile = null; store.del("token");
   cart = cart.filter(l=>!l.rewardId); saveCart(); myOrders = myOrders.filter(o=>tracks.includes(o.track));
+  await loadDeals();
   refreshVisible(); toast("Signed out");
 }
 
@@ -720,7 +833,7 @@ function orderCard(o, staff){
     ${o.status!=="cancelled"?`<div class="steps">${STEPS.map((s,i)=>`<span class="${i<=idx?"on":""}"></span>`).join("")}</div>`:""}
     <div style="margin-top:8px">${o.lines.map(l=>`<div class="${staff?"":"small"}">${l.qty}× <b>${esc(l.name)}</b>${l.reward?" (reward)":""}${lineDesc(l)?" — "+esc(lineDesc(l)):""}${l.notes?` <i class="muted">“${esc(l.notes)}”</i>`:""}</div>`).join("")}</div>
     <div class="small" style="margin-top:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
-      <span><b>${money(o.total)}</b> · ${o.pay}</span>
+      <span><b>${money(o.total)}</b> · ${o.pay}${Number(o.discount)?` · <span style="color:var(--green);font-weight:700">${esc(o.deal)} −${money(o.discount)}</span>`:""}</span>
       ${o.member?`<span style="color:var(--gold);font-weight:700">★ ${o.pointsAwarded?"Earned":"Earns"} ${o.earn} pts${o.pointsUsed?` · used ${o.pointsUsed}`:""}</span>`:""}
     </div>
     ${staff ? staffActions(o) : (["completed","ready"].includes(o.status) ? `<button class="btn ghost small" style="margin-top:10px" onclick="reorder(${o.id})">Reorder</button>`:"")}
@@ -767,7 +880,7 @@ function renderKitchen(){
       <div class="stat"><span class="muted small">Open orders</span><b>${dash.open.length}</b></div>
       <div class="stat"><span class="muted small">Today's orders</span><b>${dash.todayCount}</b></div>
       <div class="stat"><span class="muted small">Today's sales</span><b>${money(dash.todaySales)}</b></div>
-      <div class="stat"><span class="muted small">Rewards members</span><b>${dash.memberCount}</b></div>
+      <div class="stat"><span class="muted small">Rewards members</span><b>${dash.memberCount}</b><span class="small muted">📱 ${dash.optinCount} opted in to texts</span></div>
     </div>
     <h3>Open orders <span class="muted small">(oldest first · updates automatically)</span></h3>
     <div class="kgrid">${dash.open.map(o=>orderCard(o,true)).join("") || `<p class="muted">No open orders. 🎉</p>`}</div>
@@ -786,9 +899,13 @@ function renderKitchen(){
           ${m.photoVer?` · <a href="#" style="color:var(--red)" onclick="removePhoto('${m.id}');return false">Remove</a>`:""}</span></span></span>
         <button class="tgl ${m.soldOut?"":"on"}" onclick="toggleSoldOut('${m.id}', this)" aria-label="Toggle ${esc(m.name)}"></button></div>`).join("")}
     </div>
-    <div class="card"><h3>Members <span class="muted small">(top 50 by spend)</span></h3>${dash.members.map(c=>`
+    ${dealsManager()}
+    <div class="card"><h3>Text-message list</h3>
+      <p class="small muted" style="margin-top:0"><b>${dash.optinCount}</b> member${dash.optinCount===1?"":"s"} agreed to receive deals by text. Download the list and upload it to your texting service (SimpleTexting, Textedly, Twilio…). Only text people on this list, and honor STOP replies.</p>
+      <button class="btn ghost" onclick="downloadSmsList(this)">⬇ Download opted-in list (CSV)</button></div>
+    <div class="card"><h3>Members <span class="muted small">(top 50 by spend · 📱 = texts OK)</span></h3>${dash.members.map(c=>`
       <div style="display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)" class="small">
-        <span><b>${esc(c.name)}</b> · ${fmtPhone(c.phone)} · ${c.tier}</span><span>${c.points.toLocaleString()} pts · ${money(c.lifetime)} lifetime</span></div>`).join("") || `<p class="muted small">No members yet.</p>`}</div>
+        <span><b>${esc(c.name)}</b> · ${fmtPhone(c.phone)} · ${c.tier}${c.sms?" · 📱":""}</span><span>${c.points.toLocaleString()} pts · ${money(c.lifetime)} lifetime</span></div>`).join("") || `<p class="muted small">No members yet.</p>`}</div>
     <div class="card"><h3>Change staff PIN</h3>
       <div style="display:flex;gap:8px"><input id="newPin" type="password" inputmode="numeric" maxlength="8" placeholder="New PIN (4–8 digits)" style="flex:1;padding:11px;border:1px solid var(--line);border-radius:10px">
       <button class="btn" onclick="changePin(this)">Save</button></div>
@@ -804,6 +921,81 @@ async function staffCall(fn, args){
   try{ return await api(fn, {p_token:staffTok, ...args}); }
   catch(e){ if(e.code==="STAFF_AUTH"){ staffTok=null; store.del("staff"); dash=null; renderKitchen(); } throw e; }
 }
+async function loadStaffDeals(){ try{ staffDeals = await staffCall("tb_staff_deals", {}); }catch{} }
+const KIND_LABEL = {amount_off:"$ off order", percent_off:"% off order", free_item:"Free item", points_mult:"Bonus points"};
+const AUD_LABEL = {all:"Everyone", members:"Rewards members only", lapsed:"Members who haven't ordered in 3+ weeks"};
+function dealsManager(){
+  if(!staffDeals){ loadStaffDeals().then(()=>activeTab()==="kitchen" && renderKitchen()); return `<div class="card"><h3>Deals</h3><p class="muted small">Loading…</p></div>`; }
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3 style="margin:0">Deals</h3>
+      <button class="btn small" onclick="editDeal()">+ New deal</button></div>
+    <p class="small muted">Deals show on the menu and apply automatically at checkout. Customers get the single best discount, plus any bonus points.</p>
+    ${staffDeals.map(d=>`<div class="dl ${d.active?"":"off"}">
+      <span><b>${esc(d.title)}</b> — ${esc(dealHeadline(d))}<br><span class="small muted">${esc(AUD_LABEL[d.audience])}${dealTerms(d,true)?" · "+esc(dealTerms(d,true)):""}${d.startsOn?` · starts ${d.startsOn}`:""}</span></span>
+      <span style="display:flex;gap:6px;align-items:center"><button class="btn ghost small" onclick="editDeal(${d.id})">Edit</button>
+        <button class="tgl ${d.active?"on":""}" onclick="toggleDeal(${d.id})" aria-label="Turn ${esc(d.title)} on or off"></button></span></div>`).join("") || `<p class="muted small">No deals yet. Try “Double points Tuesday” or “$3 off orders over $25”.</p>`}
+  </div>`;
+}
+function editDeal(id){
+  const d = id ? staffDeals.find(x=>x.id===id) : {title:"", desc:"", kind:"amount_off", value:3, itemId:"fries", minSub:0, audience:"all", days:[], startsOn:"", endsOn:"", active:true};
+  const sel = (v,o) => v===o ? "selected" : "";
+  document.getElementById("formModal").innerHTML = `
+    <div class="mhead"><h3 style="font-size:1.3rem">${id?"Edit deal":"New deal"}</h3><button class="x" onclick="closeAll()">×</button></div>
+    <div class="mbody">
+      <div class="field"><label>Title (customers see this)</label><input id="dTitle" maxlength="60" value="${esc(d.title)}" placeholder="Double Points Tuesday"></div>
+      <div class="field"><label>Short description (optional)</label><input id="dDesc" maxlength="120" value="${esc(d.desc)}" placeholder="Every Tuesday, all day"></div>
+      <div class="row2">
+        <div class="field"><label>Type</label><select id="dKind" onchange="dealFormSync()">
+          ${Object.entries(KIND_LABEL).map(([k,v])=>`<option value="${k}" ${sel(d.kind,k)}>${v}</option>`).join("")}</select></div>
+        <div class="field" id="dValWrap"><label id="dValLbl">Amount</label><input id="dValue" type="number" step="0.01" min="0" value="${Number(d.value)}"></div>
+        <div class="field hidden" id="dItemWrap"><label>Free item</label><select id="dItem">${MENU.map(m=>`<option value="${m.id}" ${sel(d.itemId,m.id)}>${esc(m.name)}</option>`).join("")}</select></div>
+      </div>
+      <div class="field"><label>Minimum order (before tax)</label><input id="dMin" type="number" step="0.01" min="0" value="${Number(d.minSub)}"></div>
+      <div class="field"><label>Who gets it</label><select id="dAud">${Object.entries(AUD_LABEL).map(([k,v])=>`<option value="${k}" ${sel(d.audience,k)}>${v}</option>`).join("")}</select></div>
+      <div><label>Days (none ticked = every day)</label><div class="days">${DAYN.map((n,i)=>`<label><input type="checkbox" class="dDay" value="${i}" ${(d.days||[]).includes(i)?"checked":""}>${n}</label>`).join("")}</div></div>
+      <div class="row2">
+        <div class="field"><label>Starts (optional)</label><input id="dStart" type="date" value="${d.startsOn||""}"></div>
+        <div class="field"><label>Ends (optional)</label><input id="dEnd" type="date" value="${d.endsOn||""}"></div>
+      </div>
+      <button class="btn block" onclick="saveDeal(${id||"null"}, this)">Save deal</button>
+      ${id ? `<button class="btn ghost block" style="color:var(--red)" onclick="deleteDeal(${id}, this)">Delete deal</button>` : ""}
+    </div>`;
+  showModal("formModal"); dealFormSync();
+}
+function dealFormSync(){
+  const k = document.getElementById("dKind").value;
+  document.getElementById("dItemWrap").classList.toggle("hidden", k!=="free_item");
+  document.getElementById("dValWrap").classList.toggle("hidden", k==="free_item");
+  document.getElementById("dValLbl").textContent = {amount_off:"Dollars off", percent_off:"Percent off", points_mult:"Points multiplier (2 = double)"}[k] || "";
+}
+async function saveDeal(id, btn){
+  const deal = {id, title:document.getElementById("dTitle").value.trim(), desc:document.getElementById("dDesc").value.trim(),
+    kind:document.getElementById("dKind").value, value:Number(document.getElementById("dValue").value)||0,
+    itemId:document.getElementById("dItem").value, minSub:Number(document.getElementById("dMin").value)||0,
+    audience:document.getElementById("dAud").value, days:[...document.querySelectorAll(".dDay:checked")].map(x=>Number(x.value)),
+    startsOn:document.getElementById("dStart").value, endsOn:document.getElementById("dEnd").value,
+    active: id ? staffDeals.find(x=>x.id===id).active : true};
+  if(deal.kind!=="free_item") deal.itemId = "";
+  await busy(btn, async ()=>{ await staffCall("tb_staff_save_deal", {p_deal:deal}); await Promise.all([loadStaffDeals(), loadDeals()]); closeAll(); refreshVisible(); toast("Deal saved"); });
+}
+async function toggleDeal(id){
+  const d = staffDeals.find(x=>x.id===id);
+  await busy(null, async ()=>{ await staffCall("tb_staff_save_deal", {p_deal:{...d, active:!d.active}}); await Promise.all([loadStaffDeals(), loadDeals()]); refreshVisible(); toast(`${d.title}: ${!d.active?"on":"off"}`); });
+}
+async function deleteDeal(id, btn){
+  if(!confirm("Delete this deal?")) return;
+  await busy(btn, async ()=>{ await staffCall("tb_staff_delete_deal", {p_id:id}); await Promise.all([loadStaffDeals(), loadDeals()]); closeAll(); refreshVisible(); toast("Deal deleted"); });
+}
+async function downloadSmsList(btn){
+  await busy(btn, async ()=>{
+    const rows = await staffCall("tb_staff_sms_list", {});
+    const q = v => `"${String(v??"").replace(/"/g,'""')}"`;
+    const csv = ["Name,Phone,Opted in at,Consent wording", ...rows.map(r=>[q(r.name), q("+1"+r.phone), q(r.optinAt), q(r.consent)].join(","))].join("\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
+    a.download = `texas-bites-text-list-${new Date().toISOString().slice(0,10)}.csv`;
+    a.click(); toast(`Downloaded ${rows.length} contact${rows.length===1?"":"s"}`);
+  });
+}
 async function unlock(btn){
   const pin = document.getElementById("pin").value;
   await busy(btn, async ()=>{
@@ -814,7 +1006,7 @@ async function unlock(btn){
     await loadDash(); renderKitchen();
   });
 }
-async function lockStaff(){ try{ await api("tb_staff_logout", {p_token:staffTok}); }catch{} staffTok=null; dash=null; store.del("staff"); renderKitchen(); }
+async function lockStaff(){ try{ await api("tb_staff_logout", {p_token:staffTok}); }catch{} staffTok=null; dash=null; staffDeals=null; store.del("staff"); renderKitchen(); }
 async function setStatus(id, status, btn){
   await busy(btn, async ()=>{
     const o = await staffCall("tb_staff_set_status", {p_order_id:id, p_status:status});
@@ -903,7 +1095,7 @@ function chime(){
   renderMenu(); updateBadges();
   try{ await loadMenu(); }
   catch(e){ if(!cached){ document.getElementById("menuList").innerHTML = `<div class="empty"><div class="e">📡</div><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button></div>`; return; } }
-  await Promise.all([loadProfile(), loadMyOrders()]);
+  await Promise.all([loadProfile(), loadMyOrders(), loadDeals()]);
   refreshVisible();
   poll(); setInterval(poll, 5000);
   // keep "minutes ago" timers fresh on the kitchen screen (skip while typing)
