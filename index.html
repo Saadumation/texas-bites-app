@@ -285,6 +285,8 @@ let myOrders = [];
 let dash     = null;
 let DEALS    = [];                         // deals running now (with eligibility for this customer)
 let staffDeals = null;
+let STORE = null;                          // hours: can we take ASAP orders? which pickup slots?
+let staffSettings = null;
 let lastVersion = null, lastOrderId = null;
 let catFilter = "All";
 
@@ -400,6 +402,18 @@ async function loadPhotos(){
   store.set("photos", photos);
   if(need.length) refreshVisible();
 }
+async function loadStore(){
+  try{ STORE = await api("tb_store_status"); }catch{}
+}
+const canOrder = () => !STORE || STORE.asap || STORE.slots.length > 0;
+const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+function fmtClock(hm){ const [h,m]=hm.split(":").map(Number); return `${h%12||12}${m?":"+String(m).padStart(2,"0"):""} ${h<12?"AM":"PM"}`; }
+function hoursText(){
+  if(!STORE?.week) return "";
+  const w = STORE.week, same = w.every(d=>!d.closed && d.open===w[0].open && d.close===w[0].close);
+  if(same) return `Open daily ${fmtClock(w[0].open)} – ${fmtClock(w[0].close)}`;
+  return w.map(d=>`${DAYS[d.dow].slice(0,3)} ${d.closed?"closed":fmtClock(d.open)+"–"+fmtClock(d.close)}`).join(" · ");
+}
 async function loadDeals(){
   try{ DEALS = await api("tb_deals", {p_token:token}); }catch{}
 }
@@ -428,11 +442,11 @@ async function poll(){
     const v = await api("tb_version");
     if(v !== lastVersion){
       const first = lastVersion === null; lastVersion = v;
-      if(!first) await Promise.all([loadMenu(), loadDeals()]);
+      if(!first) await Promise.all([loadMenu(), loadDeals(), loadStore()]);
       const tab = activeTab();
       if(tab==="orders" || myOrders.length || !first) await loadMyOrders();
       if(token) await loadProfile();
-      if(staffTok){ await loadDash(); if(staffDeals) await loadStaffDeals(); }
+      if(staffTok){ await loadDash(); if(staffDeals) await loadStaffDeals(); if(staffSettings) await loadStaffSettings(); }
       refreshVisible();
     }
   }catch{}
@@ -444,7 +458,9 @@ async function poll(){
 function renderMenu(){
   const list = document.getElementById("menuList");
   if(!MENU.length){ list.innerHTML = `<div class="empty"><div class="e">⏳</div><p>Loading menu…</p></div>`; return; }
-  document.getElementById("pausedBanner").innerHTML = SETTINGS.paused ? `<div class="banner">⏸ Online ordering is paused right now — the kitchen is catching up. Please check back in a few minutes.</div>` : "";
+  document.getElementById("pausedBanner").innerHTML = SETTINGS.paused ? `<div class="banner">⏸ Online ordering is paused right now — the kitchen is catching up. Please check back in a few minutes.</div>` :
+    STORE?.message ? `<div class="banner">🕒 ${esc(STORE.message)}<div class="small" style="font-weight:400;margin-top:2px">${esc(hoursText())}</div></div>` :
+    STORE?.lastOrder ? `<div class="small muted" style="margin:0 0 10px">🕒 Open now · online orders until ${esc(STORE.lastOrder)}</div>` : "";
   renderOrderAgain();
   renderDealsStrip();
   const cats = [...new Set(MENU.map(m=>m.cat))];
@@ -630,23 +646,19 @@ function renderCart(){
       <div><span>Tax</span><span>${money(t.tax)}</span></div>
       <div class="grand"><span>Total</span><span>${money(t.total)}</span></div></div>
     ${SETTINGS.paused ? `<div class="banner" style="margin:12px 0 0">Online ordering is paused. Please try again shortly.</div>` :
+      !canOrder() ? `<div class="banner" style="margin:12px 0 0">${esc(STORE.message||"We're closed right now.")}</div>` :
       `<button class="btn block" style="margin-top:12px" onclick="openCheckout()">Checkout</button>`}`;
 }
 function chgQty(i,d){ cart[i].qty += d; if(cart[i].qty<=0) cart.splice(i,1); saveCart(); updateBadges(); renderCart(); }
 function removeLine(i){ cart.splice(i,1); saveCart(); updateBadges(); renderCart(); }
 
-function pickupSlots(){
-  const out = [], start = new Date(Date.now() + 20*60000);
-  start.setMinutes(Math.ceil(start.getMinutes()/15)*15, 0, 0);
-  for(let i=0;i<12;i++) out.push(new Date(start.getTime()+i*15*60000).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}));
-  return out;
-}
 function consentBox(id){
   return `<label class="consent" style="margin-top:10px"><input type="checkbox" id="${id}"><span>${esc(SETTINGS.smsConsent)}</span></label>`;
 }
 function openCheckout(){
   if(!cart.length) return;
   if(SETTINGS.paused){ toast("Online ordering is paused"); return; }
+  if(!canOrder()){ toast(STORE.message || "We're closed right now"); return; }
   const out = cart.filter(lineOut);
   if(out.length){ const l=out[0]; toast(isOut(l.id) ? `Sorry, ${byId(l.id).name} just sold out — remove it to continue` : `Fries are sold out — remove the meal upgrade on ${byId(l.id).name}`); renderCart(); return; }
   if(cart.some(l=>l.rewardId) && !profile){ toast("Sign in to Rewards to use your reward"); return; }
@@ -657,7 +669,8 @@ function openCheckout(){
     <div class="mbody">
       <div class="field"><label>Name</label><input id="coName" maxlength="60" value="${esc(u?.name||last.name||"")}" placeholder="First name"></div>
       <div class="field"><label>Phone</label><input id="coPhone" type="tel" value="${esc(u?fmtPhone(u.phone):fmtPhone(last.phone||""))}" ${u?"disabled":""} placeholder="(555) 555-5555"></div>
-      <div class="field"><label>Pickup time</label><select id="coTime"><option>ASAP (~20 min)</option>${pickupSlots().map(s=>`<option>${s}</option>`).join("")}</select></div>
+      <div class="field"><label>Pickup time</label><select id="coTime">${STORE?.asap!==false?`<option value="">ASAP (~${STORE?.prepMin||20} min)</option>`:""}${(STORE?.slots||[]).map(s=>`<option value="${esc(s.at)}">${STORE?.asap===false&&s===STORE.slots[0]?"Earliest: ":""}${esc(s.label)}</option>`).join("")}</select>
+        ${STORE?.asap===false?`<div class="small muted" style="margin-top:4px">We're not open yet — your order will be ready at the time you pick.</div>`:""}</div>
       <div class="field"><label>Order type</label><select id="coType"><option>Pickup</option><option>Curbside</option></select></div>
       <div class="field"><label>Payment</label><select id="coPay"><option>Pay at pickup</option></select></div>
       ${u ? "" : `<div class="card" style="background:#fff8e8;margin:0;padding:12px">
@@ -669,6 +682,10 @@ function openCheckout(){
       <button class="btn block" id="placeBtn" onclick="placeOrder(this)">Place order</button>
     </div>`;
   showModal("formModal");
+}
+function refreshTimes(){
+  const sel = document.getElementById("coTime"); if(!sel) return;
+  sel.innerHTML = (STORE.asap?`<option value="">ASAP (~${STORE.prepMin} min)</option>`:"") + STORE.slots.map(s=>`<option value="${esc(s.at)}">${esc(s.label)}</option>`).join("");
 }
 async function placeOrder(btn){
   const name = document.getElementById("coName").value.trim();
@@ -687,8 +704,9 @@ async function placeOrder(btn){
       }catch(e){ if(e.code==="EXISTS"){ toast(e.message); closeAll(); openSignIn(true); return; } throw e; }
     }
     const o = await api("tb_place_order", {p_token:token, p_order:{
-      name, phone, time:document.getElementById("coTime").value, type:document.getElementById("coType").value,
-      lines: cart.map(l=>({id:l.id, qty:l.qty, flavors:l.flavors, mods:l.mods, notes:l.notes, rewardId:l.rewardId||null}))}});
+      name, phone, pickupAt:document.getElementById("coTime").value, type:document.getElementById("coType").value,
+      lines: cart.map(l=>({id:l.id, qty:l.qty, flavors:l.flavors, mods:l.mods, notes:l.notes, rewardId:l.rewardId||null}))}})
+      .catch(async e=>{ if(["CLOSED","BAD_TIME"].includes(e.code)){ await loadStore(); refreshTimes(); } throw e; });
     if(!token){ tracks = [o.track, ...tracks].slice(0,20); store.set("tracks", tracks); }
     store.set("guest", {name, phone});
     cart = []; saveCart(); closeAll();
@@ -831,11 +849,12 @@ const STATUS_TEXT = {received:"Order received", preparing:"Being prepared", read
 function orderCard(o, staff){
   const idx = STEPS.indexOf(o.status);
   const mins = Math.floor((Date.now() - new Date(o.created))/60000);
-  const late = staff && ["received","preparing"].includes(o.status) && mins >= 15;
+  const sched = o.pickupAt ? new Date(o.pickupAt.replace(" ","T")) : null;   // store-local; staff tablet is in the store's time zone
+  const late = staff && ["received","preparing"].includes(o.status) && (sched ? Date.now() > sched.getTime() : mins >= 15);
   return `<div class="order ${late?"late":""}">
     <div class="top"><div><b style="font-size:1.1rem">#${o.num}</b> · ${esc(o.name)} ${o.member?`<span class="tag gold">★ Member</span>`:""}
-      <div class="small muted">${new Date(o.created).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})} · ${o.type} · ${esc(o.time)}${staff?` · ${fmtPhone(o.phone)}`:""}</div>
-      ${staff && idx>=0 && idx<3 ? `<div class="small" style="font-weight:700;color:${late?"var(--red)":"var(--muted)"}">⏱ ${mins} min ago</div>`:""}</div>
+      <div class="small muted">${new Date(o.created).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})} · ${o.type} · ${sched?`<b style="color:var(--red)">⏰ Pickup ${esc(o.time)}${sched.toDateString()!==new Date().toDateString()?" "+sched.toLocaleDateString([], {weekday:"short"}):""}</b>`:esc(o.time)}${staff?` · ${fmtPhone(o.phone)}`:""}</div>
+      ${staff && idx>=0 && idx<3 && !sched ? `<div class="small" style="font-weight:700;color:${late?"var(--red)":"var(--muted)"}">⏱ ${mins} min ago</div>`:""}</div>
       <span class="status s-${o.status}">${STATUS_TEXT[o.status]}</span></div>
     ${o.status!=="cancelled"?`<div class="steps">${STEPS.map((s,i)=>`<span class="${i<=idx?"on":""}"></span>`).join("")}</div>`:""}
     <div style="margin-top:8px">${o.lines.map(l=>`<div class="${staff?"":"small"}">${l.qty}× <b>${esc(l.name)}</b>${l.reward?" (reward)":""}${lineDesc(l)?" — "+esc(lineDesc(l)):""}${l.notes?` <i class="muted">“${esc(l.notes)}”</i>`:""}</div>`).join("")}</div>
@@ -906,6 +925,7 @@ function renderKitchen(){
           ${m.photoVer?` · <a href="#" style="color:var(--red)" onclick="removePhoto('${m.id}');return false">Remove</a>`:""}</span></span></span>
         <button class="tgl ${m.soldOut?"":"on"}" onclick="toggleSoldOut('${m.id}', this)" aria-label="Toggle ${esc(m.name)}"></button></div>`).join("")}
     </div>
+    ${hoursManager()}
     ${dealsManager()}
     <div class="card"><h3>Text-message list</h3>
       <p class="small muted" style="margin-top:0"><b>${dash.optinCount}</b> member${dash.optinCount===1?"":"s"} agreed to receive deals by text. Download the list and upload it to your texting service (SimpleTexting, Textedly, Twilio…). Only text people on this list, and honor STOP replies.</p>
@@ -920,13 +940,71 @@ function renderKitchen(){
 }
 function staffActions(o){
   const next = {received:["preparing","Start preparing"], preparing:["ready","Mark ready"], ready:["completed","Picked up"]}[o.status];
-  if(!next) return "";
+  const blocked = staffSettings?.blocked?.some(b=>b.phone===o.phone);
+  const blk = o.member ? "" : `<div class="small" style="margin-top:6px;text-align:right">${blocked?`<span class="muted">🚫 Number blocked</span>`:
+    `<a href="#" style="color:var(--red)" onclick="blockFromOrder('${o.phone}', ${o.num});return false">🚫 Block this number</a>`}</div>`;
+  if(!next) return blk;
   return `<div class="kcols"><button class="btn" onclick="setStatus(${o.id},'${next[0]}',this)">${next[1]}</button>
-    <button class="btn ghost" onclick="if(confirm('Cancel order #${o.num}?'))setStatus(${o.id},'cancelled',this)">Cancel</button></div>`;
+    <button class="btn ghost" onclick="if(confirm('Cancel order #${o.num}?'))setStatus(${o.id},'cancelled',this)">Cancel</button></div>${blk}`;
 }
 async function staffCall(fn, args){
   try{ return await api(fn, {p_token:staffTok, ...args}); }
   catch(e){ if(e.code==="STAFF_AUTH"){ staffTok=null; store.del("staff"); dash=null; renderKitchen(); } throw e; }
+}
+async function loadStaffSettings(){ try{ staffSettings = await staffCall("tb_staff_settings", {}); }catch{} }
+const LIMITS = [
+  ["cutoff","Stop online orders this many minutes before closing",0,120],
+  ["prep","Usual prep time (minutes)",5,120],
+  ["maxOpen","Max orders in progress per phone number",1,20],
+  ["maxHour","Max orders per phone number per hour",1,50],
+  ["maxIp","Max orders per device / network per 10 min",1,100],
+  ["maxJoins","Max Rewards sign-ups per device per hour",1,100],
+  ["maxTotal","Max pay-at-pickup order total ($)",10,5000]];
+function hoursManager(){
+  if(!staffSettings){ loadStaffSettings().then(()=>activeTab()==="kitchen" && renderKitchen()); return `<div class="card"><h3>Business hours</h3><p class="muted small">Loading…</p></div>`; }
+  const S = staffSettings, inp = "padding:8px;border:1px solid var(--line);border-radius:8px";
+  return `<div class="card"><h3>Business hours</h3>
+      <p class="small muted" style="margin-top:0">${STORE?.asap?`🟢 Taking orders now · last online order ${esc(STORE.lastOrder)}`:`🔴 ${esc(STORE?.message||"Closed")}`}. A closing time earlier than the opening time means you close after midnight (e.g. 7:00 PM – 12:00 AM).</p>
+      ${S.hours.map(h=>`<div class="switch hrow" data-dow="${h.dow}" style="gap:8px;flex-wrap:wrap">
+        <b style="width:96px">${DAYS[h.dow]}</b>
+        <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="time" class="ho" value="${h.open}" style="${inp}"> – <input type="time" class="hc" value="${h.close}" style="${inp}">
+        <label class="small" style="display:flex;gap:4px;align-items:center"><input type="checkbox" class="hx" ${h.closed?"checked":""}> Closed</label></span></div>`).join("")}
+      <button class="btn" style="margin-top:10px" onclick="saveHours(this)">Save hours</button></div>
+    <div class="card"><h3>Closed dates <span class="muted small">(holidays, events)</span></h3>
+      ${S.closures.map(c=>`<div class="switch"><span><b>${new Date(c.day+"T12:00").toLocaleDateString([], {weekday:"short",month:"short",day:"numeric",year:"numeric"})}</b>${c.reason?` · ${esc(c.reason)}`:""}</span>
+        <button class="btn ghost small" onclick="setClosure('${c.day}','',false,this)">Remove</button></div>`).join("") || `<p class="small muted">No upcoming closed dates.</p>`}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input type="date" id="clDay" style="${inp}"><input id="clWhy" maxlength="60" placeholder="Reason (e.g. Christmas)" style="${inp};flex:1">
+        <button class="btn" onclick="setClosure(document.getElementById('clDay').value, document.getElementById('clWhy').value, true, this)">Add</button></div></div>
+    <div class="card"><h3>Spam protection</h3>
+      <p class="small muted" style="margin-top:0">Stops prank and fake orders. Customers who hit a limit are asked to call the store.</p>
+      ${LIMITS.map(([k,label,lo,hi])=>`<div class="switch"><span class="small">${label}</span><input type="number" id="lim_${k}" min="${lo}" max="${hi}" value="${Number(S.limits[k])}" style="${inp};width:90px"></div>`).join("")}
+      <button class="btn" style="margin-top:10px" onclick="saveLimits(this)">Save limits</button>
+      <h3 style="margin-top:18px">Blocked numbers</h3>
+      ${S.blocked.map(b=>`<div class="switch"><span class="small"><b>${fmtPhone(b.phone)}</b>${b.reason?` · ${esc(b.reason)}`:""}</span>
+        <button class="btn ghost small" onclick="setBlock('${b.phone}','',false,this)">Unblock</button></div>`).join("") || `<p class="small muted">Nobody is blocked.</p>`}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><input id="blkPhone" type="tel" placeholder="(555) 555-5555" style="${inp}"><input id="blkWhy" maxlength="80" placeholder="Reason (optional)" style="${inp};flex:1">
+        <button class="btn" onclick="setBlock(document.getElementById('blkPhone').value, document.getElementById('blkWhy').value, true, this)">Block</button></div></div>`;
+}
+async function saveHours(btn){
+  const hours = [...document.querySelectorAll(".hrow")].map(r=>({dow:Number(r.dataset.dow), open:r.querySelector(".ho").value, close:r.querySelector(".hc").value, closed:r.querySelector(".hx").checked}));
+  if(hours.some(h=>!h.closed && (!h.open || !h.close))) return toast("Enter an opening and closing time for each open day");
+  await busy(btn, async ()=>{ await staffCall("tb_staff_save_hours", {p_hours:hours}); await Promise.all([loadStaffSettings(), loadStore()]); renderKitchen(); toast("Hours saved"); });
+}
+async function setClosure(day, reason, closed, btn){
+  if(!day) return toast("Pick a date");
+  await busy(btn, async ()=>{ await staffCall("tb_staff_set_closure", {p_day:day, p_reason:reason, p_closed:closed}); await Promise.all([loadStaffSettings(), loadStore()]); renderKitchen(); toast(closed?"Closed date added":"Closed date removed"); });
+}
+async function saveLimits(btn){
+  const p = {}; for(const [k] of LIMITS) p[k] = document.getElementById("lim_"+k).value;
+  await busy(btn, async ()=>{ await staffCall("tb_staff_save_limits", {p}); await Promise.all([loadStaffSettings(), loadStore()]); renderKitchen(); toast("Limits saved"); });
+}
+async function setBlock(phone, reason, blocked, btn){
+  if(normPhone(phone).length!==10) return toast("Enter a 10-digit phone number");
+  await busy(btn, async ()=>{ await staffCall("tb_staff_block", {p_phone:normPhone(phone), p_reason:reason, p_blocked:blocked}); await loadStaffSettings(); renderKitchen(); toast(blocked?"Number blocked":"Number unblocked"); });
+}
+function blockFromOrder(phone, num){
+  if(!confirm(`Block ${fmtPhone(phone)} from ordering online? (Order #${num})\nThey'll be asked to call the store instead.`)) return;
+  setBlock(phone, `Order #${num}`, true, null);
 }
 async function loadStaffDeals(){ try{ staffDeals = await staffCall("tb_staff_deals", {}); }catch{} }
 const KIND_LABEL = {amount_off:"$ off order", percent_off:"% off order", free_item:"Free item", points_mult:"Bonus points"};
@@ -1013,7 +1091,7 @@ async function unlock(btn){
     await loadDash(); renderKitchen();
   });
 }
-async function lockStaff(){ try{ await api("tb_staff_logout", {p_token:staffTok}); }catch{} staffTok=null; dash=null; staffDeals=null; store.del("staff"); renderKitchen(); }
+async function lockStaff(){ try{ await api("tb_staff_logout", {p_token:staffTok}); }catch{} staffTok=null; dash=null; staffDeals=null; staffSettings=null; store.del("staff"); renderKitchen(); }
 async function setStatus(id, status, btn){
   await busy(btn, async ()=>{
     const o = await staffCall("tb_staff_set_status", {p_order_id:id, p_status:status});
@@ -1102,8 +1180,10 @@ function chime(){
   renderMenu(); updateBadges();
   try{ await loadMenu(); }
   catch(e){ if(!cached){ document.getElementById("menuList").innerHTML = `<div class="empty"><div class="e">📡</div><p>${esc(e.message)}</p><button class="btn" onclick="location.reload()">Try again</button></div>`; return; } }
-  await Promise.all([loadProfile(), loadMyOrders(), loadDeals()]);
+  await Promise.all([loadProfile(), loadMyOrders(), loadDeals(), loadStore()]);
   refreshVisible();
+  // opening/closing happens on the clock, not on a data change
+  setInterval(async ()=>{ const before = JSON.stringify(STORE); await loadStore(); if(JSON.stringify(STORE)!==before && !document.getElementById("formModal").classList.contains("show")) refreshVisible(); }, 60000);
   poll(); setInterval(poll, 5000);
   // keep "minutes ago" timers fresh on the kitchen screen (skip while typing)
   setInterval(()=>{ if(activeTab()==="kitchen" && dash && document.activeElement?.tagName!=="INPUT") renderKitchen(); }, 30000);

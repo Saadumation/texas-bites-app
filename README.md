@@ -22,6 +22,19 @@ Changes show up in the app within ~5 seconds.
 Staff tab → unlock → Store controls → **Add photo** next to each item (works with a phone camera).
 Photos are cropped to 4:3 and compressed on the device before upload. You can also **Paste link** to an https image.
 
+## Business hours
+Staff tab → **Business hours**: opening and closing time for each day (a closing time earlier than the opening time means you close after midnight, e.g. 7:00 PM – 12:00 AM). Add holidays under **Closed dates**.
+- Online orders stop 15 minutes before closing (adjustable).
+- Before opening, customers can order ahead for a pickup time; when closed for the day they see when you open next.
+- Pickup times are checked by the server, so they can't be faked.
+
+## Spam protection
+Staff tab → **Spam protection** (all adjustable):
+- Max 3 orders in progress per phone number, max 5 orders per phone per hour
+- Max 6 orders per device/network per 10 minutes, max 5 Rewards sign-ups per device per hour
+- Pay-at-pickup orders capped at $150 ("please call the store")
+- **Block this number** on any guest order card; manage the list under Blocked numbers.
+
 ## Deals
 Staff tab → Deals → **+ New deal**. Types: $ off, % off, free item (when it's in the order), bonus points (members).
 Choose who gets it (everyone / members / members who haven't ordered in 3+ weeks), optional days and dates.
