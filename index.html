@@ -328,24 +328,29 @@ function dealTerms(d, staff){
   if(!staff && d.audience==="lapsed") t.push("welcome-back offer");
   return t.join(" · ");
 }
+// All money math in whole cents (and hundredths for rates) so the preview
+// rounds exactly like the server's numeric math.
+const C   = x => Math.round(Number(x)*100);              // dollars -> cents
+const H   = x => Math.round(Number(x)*100);              // 1.25 -> 125, 15.5% -> 1550
+const halfUp = (num, den) => Math.floor((num + den/2) / den);   // exact for positive integers
 function dealCalc(){
-  const sub = cart.reduce((s,l)=>s + unitPrice(l.id,l.mods,!!l.rewardId)*l.qty, 0);
-  let disc = 0, deal = null, pmult = 1, pdeal = null, hint = null;
+  const subC = cart.reduce((s,l)=>s + C(unitPrice(l.id,l.mods,!!l.rewardId))*l.qty, 0);
+  let discC = 0, deal = null, pmultH = 100, pdeal = null, hint = null;
   for(const d of DEALS.filter(d=>d.eligible)){
-    if(sub < Number(d.minSub)){
-      const gap = Number(d.minSub) - sub;
+    if(subC < C(d.minSub)){
+      const gap = (C(d.minSub) - subC)/100;
       if(d.kind!=="points_mult" || profile) if(!hint || gap < hint.gap) hint = {gap, d};
       continue;
     }
-    if(d.kind==="points_mult"){ if(profile && Number(d.value) > pmult){ pmult = Number(d.value); pdeal = d; } continue; }
-    let v = d.kind==="amount_off" ? Math.min(Number(d.value), sub)
-          : d.kind==="percent_off" ? Math.round(sub*Number(d.value))/100
-          : (cart.some(l=>l.id===d.itemId && !l.rewardId) ? Number(byId(d.itemId)?.price||0) : 0);
-    if(v > disc){ disc = v; deal = d; }
+    if(d.kind==="points_mult"){ if(profile && H(d.value) > pmultH){ pmultH = H(d.value); pdeal = d; } continue; }
+    const v = d.kind==="amount_off" ? Math.min(C(d.value), subC)
+            : d.kind==="percent_off" ? halfUp(subC*H(d.value), 10000)
+            : (cart.some(l=>l.id===d.itemId && !l.rewardId) ? C(byId(d.itemId)?.price||0) : 0);
+    if(v > discC){ discC = v; deal = d; }
   }
-  disc = Math.round(Math.min(disc, sub)*100)/100;
-  if(hint && deal && dealValueAt(hint.d, Number(hint.d.minSub)) <= disc) hint = null;  // don't nudge toward a worse deal
-  return {sub, disc, deal, pmult, pdeal, hint};
+  discC = Math.min(discC, subC);
+  if(hint && deal && dealValueAt(hint.d, Number(hint.d.minSub)) <= discC/100) hint = null;  // don't nudge toward a worse deal
+  return {subC, discC, sub:subC/100, disc:discC/100, deal, pmultH, pmult:pmultH/100, pdeal, hint};
 }
 function dealValueAt(d, sub){ return d.kind==="amount_off" ? Number(d.value) : d.kind==="percent_off" ? sub*Number(d.value)/100 : d.kind==="points_mult" ? Infinity : Number(byId(d.itemId)?.price||0); }
 
@@ -570,11 +575,13 @@ function suggestions(){
    CART & CHECKOUT
    ============================================================ */
 function cartTotals(){
-  const dc = dealCalc(), sub = dc.sub, net = sub - dc.disc;
+  const dc = dealCalc(), netC = dc.subC - dc.discC;
   const pointsUsed = cart.filter(l=>l.rewardId).reduce((s,l)=>s+l.cost,0);
-  const tax = Math.round(net*SETTINGS.tax*100)/100;
-  return {sub, disc:dc.disc, deal:dc.deal, pmult:dc.pmult, pdeal:dc.pdeal, hint:dc.hint, tax, total:net+tax, pointsUsed,
-          earn:Math.floor(net*SETTINGS.ppd*tierFor(profile).mult*dc.pmult)};
+  const taxC = halfUp(netC * Math.round(SETTINGS.tax*10000), 10000);
+  // points = floor(net$ × points-per-$ × tier × bonus), done in integers
+  const earn = Math.floor(netC * SETTINGS.ppd * H(tierFor(profile).mult) * dc.pmultH / 1000000);
+  return {sub:dc.sub, disc:dc.disc, deal:dc.deal, pmult:dc.pmult, pdeal:dc.pdeal, hint:dc.hint,
+          tax:taxC/100, total:(netC+taxC)/100, pointsUsed, earn, netC};
 }
 function updateBadges(){
   const n = cart.reduce((s,l)=>s+l.qty,0);
@@ -611,7 +618,7 @@ function renderCart(){
     `<div class="card" style="margin-top:14px;background:#fff8e8">
       ${u ? `<b>★ You'll earn ${t.earn} points${t.pdeal?` <span class="tag gold">${Number(t.pdeal.value)}× ${esc(t.pdeal.title)}</span>`:""}</b><div class="small muted">${tierFor(u).name} member · ${tierFor(u).mult}× points. Points are added when you pick up.</div>
             <button class="btn ghost small" style="margin-top:8px" onclick="closeAll();go('rewards')">Redeem a reward</button>`
-          : `<b>★ Earn ${Math.floor((t.sub-t.disc)*SETTINGS.ppd)} points on this order</b><div class="small muted">Join Texas Bites Rewards at checkout and get ${SETTINGS.bonus} bonus points.</div>`}
+          : `<b>★ Earn ${Math.floor(t.netC*SETTINGS.ppd/100)} points on this order</b><div class="small muted">Join Texas Bites Rewards at checkout and get ${SETTINGS.bonus} bonus points.</div>`}
     </div>`;
   const lockedMember = !u && DEALS.some(d=>!d.eligible && d.audience==="members");
   f.innerHTML = `${t.deal ? `<div class="dealbar" style="margin:0 0 10px">🎉 ${esc(t.deal.title)} applied — you save ${money(t.disc)}</div>` :
